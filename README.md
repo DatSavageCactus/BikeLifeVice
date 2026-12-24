@@ -10,6 +10,8 @@ Pull a wheelie the normal way and BikeLifeVice takes over the balance. There's n
 - **Slow wheelies.** Hold one at walking pace and ride circles on the back wheel.
 - **Leaning turns.** The bike tips into the turn and swings round.
 - **A rider who moves.** He leans, shifts his weight, looks into turns and keeps his hands on the bars.
+- **Foot down.** At walking pace he puts the inside foot on the road.
+- **Seat stand.** Tap the right stick and he stands up on the seat, hands on the bars.
 - **Stoppies** on the sport bikes.
 - **Small timer** at the top of the screen, with your best time saved.
 - Everything else rides like stock.
@@ -23,6 +25,7 @@ Pull a wheelie the normal way and BikeLifeVice takes over the balance. There's n
 | Right trigger | Tips the bike back and speeds up |
 | Left trigger | Rear brake: tips it forward and slows down |
 | Stick left / right | Leans and steers |
+| Tap right stick (R3) | Stands on the seat. Tap again to sit down |
 
 When the tail starts to drag you're about to loop out. **Stab the rear brake to save it.**
 
@@ -36,7 +39,9 @@ On a sport bike, start a stoppie and keep the stick forward to hold it.
 | Sport: also does stoppies | Double-T, Carbon RS, Lectro |
 | Street: smaller wheelies, falls quickest | FCR 1000, Esskey |
 
-Tuned and tested on the **Sanchez**. The others are set up but haven't had proper testing yet.
+Tuned and tested on the **Sanchez**, the seat stand included. The others are set up but haven't had proper testing yet.
+
+The first time you hold a wheelie, the rider shivers for 2 or 3 seconds while the mod measures how the game moves him. It only does that once.
 
 ## Requirements
 
@@ -50,7 +55,7 @@ VISE and ViceHook can clash. This was tested with VISE's overlay switched off: `
 ## Install
 
 1. Close the game and back up your saves.
-2. Get `BikeLifeVice-v1.0.0.zip` from [Releases](../../releases).
+2. Get `BikeLifeVice-v1.1.0.zip` from [Releases](../../releases).
 3. Extract it into the folder that holds `vodka.exe`, so its `scripts` and `mods` folders merge with yours.
 4. Put `ViceLua.asi` from the ViceHook release in `mods`, if it isn't there already.
 5. Start the game and get on a Sanchez. "Wheelie mod on" shows at the top of the screen.
@@ -60,6 +65,7 @@ VISE and ViceHook can clash. This was tested with VISE's overlay switched off: `
 | `scripts\bike_tricks.luau` | The bike: balance, steering, timer |
 | `mods\scripts\bike_rider\` | The rider's movement |
 | `mods\BikeRiderFast.asi` | Keeps the rider's movement from lagging the game |
+| `mods\BikeRiderCloth.asi` | **Experimental.** Makes his shirt follow him in the seat stand |
 
 To remove the mod, take those files out.
 
@@ -74,13 +80,25 @@ At the top of `bike_tricks.luau`:
 | `LOOP_OUT` | `true` | `false` means you can't go over backwards |
 | `SHOW_POPUP` | `true` | The timer |
 
-At the top of `bike_rider\main.lua`, `MOVE` sets how much the rider moves.
+At the top of `bike_rider\main.lua`:
+
+| Setting | Default | What it changes |
+|---|---|---|
+| `MOVE` | `1.0` | How much the rider moves |
+| `FOOT_DOWN` | `1.5` | Foot goes down below this speed, in m/s. 0 is never |
+| `STAND` | `true` | The seat stand |
+| `SEAT` | `0` | Moves his feet on the seat, in meters. Lower it if they float |
 
 ## Troubleshooting
 
 - **No "Wheelie mod on":** check `vise.log` for `bike_tricks`.
 - **Stiff rider:** `ViceLua.asi` is missing or doesn't match your ViceHook version. Check `ViceHook.log`.
 - **Lag in wheelies:** make sure `BikeRiderFast.asi` is in `mods`. `ViceHook.log` should say `BikeRiderFast: on`.
+- **Crashes with the seat stand:** take `BikeRiderCloth.asi` out of `mods`. It's new and hasn't had much testing. Everything else works without it.
+
+## Credits
+
+The [VI-Emotes](https://github.com/skicarver522/VI-Emotes) project (MIT License) worked out where the game handles clothes, which the shirt plugin relies on. Thank you.
 
 ## License
 
