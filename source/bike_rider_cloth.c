@@ -1,389 +1,310 @@
-// BikeRiderCloth.asi, part of BikeLifeVice 1.1.0 by DatSavageCactus
+// BikeRiderCloth.asi, part of BikeLifeVice 1.1.1 by DatSavageCactus
 // Copyright (c) 2026 DatSavageCactus. All rights reserved. No edits or re-uploads without permission: see LICENSE.
 //
 // Makes the rider's clothes follow him when the mod stands him up.
 //
-// The game works out loose clothes before ViceHook moves his bones, from the pose the game had
-// him in. So when he stands on the seat his shirt still hangs on a man who is sitting. Here the
-// clothes step is shown the pose he really has, and the game's own pose is put back right after,
-// so nothing is applied twice. It does nothing at all unless the mod is lifting him.
+// The game works out loose clothes from a pose that doesn't have ViceHook's bone moves in it, so when
+// he stands on the seat his clothes still hang on a man who is sitting. This hands them the same moves.
 //
-// Where the game keeps these things in build 1.0.2.1 was worked out by the VI-Emotes project
+// 1.1.0 wrote into the game's own pose and had to skip every bone that shares a slot with another one,
+// so part of his clothes stayed behind and stretched. Now each clothes update gets a private copy of the
+// pose with a slot for each moved bone, and the game's own data is only read.
+// It does nothing at all unless the mod is lifting him.
+//
+// Where the game keeps these things in build 1.0.2.1 was first worked out by the VI-Emotes project
 // (github.com/skicarver522/VI-Emotes, MIT License). Thank you to them.
+#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
-#include <string.h>
 #include <math.h>
+#include <stdint.h>
+#include <string.h>
 
-typedef unsigned char U8;
-typedef unsigned short U16;
-typedef unsigned int U32;
-typedef unsigned long long U64;
+// ---- working on a pose
+typedef struct { uint32_t tag; int index; float q[4]; float move[3]; uint8_t has_q, has_move; } Bone;
+typedef struct { float q[4], t[4]; } Rest; // a bone as the skeleton has it, when the pose says nothing
 
-// ---- the game, build 1.0.2.1
-#define RVA_CLOTH_JOB 0x048B0590u
-#define RVA_SKEL_KIND 0x0AB7F600u
-#define RVA_ENTITY    0x0526E340u // script handle -> entity
-#define RVA_SKELETON  0x04E258A0u // ped -> skeleton
-#define RVA_BONE      0x04BEA240u // ped, bone tag -> bone number
-static const U8 B_CLOTH[12] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53};
-static const U8 B_ENTITY[10] = {0x56, 0x48, 0x83, 0xEC, 0x20, 0xE8, 0x86, 0x8F, 0x1C, 0xFB};
-static const U8 B_SKELETON[10] = {0x56, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x89, 0xCE, 0xE8, 0x43};
-static const U8 B_BONE[10] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x85, 0xC9, 0x74};
-#define TAG_ROOT 0xF936
-#define TAG_PELVIS 0xDB88
-#define TAG_SPINE 0x2D31
+enum { HEAD = 0x20, ENTRY = 12, ROT = 2, MOVE = 0 }; // table: header, then six 16-bit numbers a bone
 
-typedef void (*LogFn)(const char*);
-typedef int (*HookFn)(HMODULE, void*, void*, void**, const void*, int);
-typedef BOOL (*UnhookFn)(int);
-typedef void* (*BaseFn)(void);
-typedef U8 (*JobFn)(void*);
-typedef void* (*EntityFn)(const void*);
-typedef void* (*SkeletonFn)(void*);
-typedef int (*BoneFn)(void*, U32);
-// A ped is 16 bytes, so Windows passes the address of a copy.
-typedef BOOL (*TurnFn)(const U64*, int, float, float, float);
-typedef void (*ClearFn)(const U64*, int);
-typedef BOOL (*MoveFn)(const U64*, int, float, float, float, float, float, float);
-
-static LogFn g_log;
-static HookFn g_hook;
-static UnhookFn g_unhook;
-static U8* g_base;
-static EntityFn g_entity;
-static SkeletonFn g_skeleton;
-static BoneFn g_bone;
-static JobFn g_job;
-static TurnFn g_turn;
-static ClearFn g_turn_clear, g_move_clear;
-static MoveFn g_move;
-static int g_ids[5];
-static HMODULE g_me;
-
-// ---- what the mod has set on the ped
-typedef struct { int tag, bone; float q[4], t[3]; U8 turned, moved; } Piece;
-#define PIECES 64
-static SRWLOCK g_lock = SRWLOCK_INIT;
-static U64 g_ped[2];
-static void* g_state;       // his skeleton
-static int g_root = -1;
-static ULONGLONG g_looked;
-static Piece g_piece[PIECES];
-static int g_pieces;
-static volatile LONG g_lifted; // is he lifted at all?
-static unsigned g_ran, g_set, g_missed, g_strange;
-static ULONGLONG g_said;
-static int g_says;
-
-static int looks_ok(const void* p) { return (U64)p >= 0x10000u && (U64)p < 0x7FFFFFFFFFFFull; }
-
-// Faults are only caught in a function that is called from the guarded one.
-#define GUARD(call, fail) __try { return call; } __except (EXCEPTION_EXECUTE_HANDLER) { return fail; }
-
-static __declspec(noinline) void* find_state_(const U64* ped, int* root) {
-    void* e = g_entity(ped);
-    if (!looks_ok(e)) return 0;
-    *root = g_bone(e, TAG_ROOT);
-    return g_skeleton(e);
+static inline uint16_t rd16(const uint8_t *p) { uint16_t v; memcpy(&v, p, 2); return v; }
+static inline void wr16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
+static inline int unset(const uint8_t *v) { static const uint8_t f[16] = {255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255}; return !memcmp(v, f, 16); }
+static inline void qmul(const float a[4], const float b[4], float o[4]) {
+  float x = a[3]*b[0] + a[0]*b[3] + a[1]*b[2] - a[2]*b[1];
+  float y = a[3]*b[1] - a[0]*b[2] + a[1]*b[3] + a[2]*b[0];
+  float z = a[3]*b[2] + a[0]*b[1] - a[1]*b[0] + a[2]*b[3];
+  float w = a[3]*b[3] - a[0]*b[0] - a[1]*b[1] - a[2]*b[2];
+  o[0]=x; o[1]=y; o[2]=z; o[3]=w;
 }
-static void* find_state(const U64* ped, int* root) { GUARD(find_state_(ped, root), 0) }
-static __declspec(noinline) int find_bone_(const U64* ped, int tag) {
-    void* e = g_entity(ped);
-    return looks_ok(e) ? g_bone(e, (U32)tag) : -1;
+// How many bones use the same slot as this one.
+static inline int sharing(const uint8_t *table, int count, int bone, int field) {
+  uint16_t s = rd16(table + HEAD + bone*ENTRY + field) & 0x7fff; int n = 0;
+  for (int i = 0; i < count; i++) if ((rd16(table + HEAD + i*ENTRY + field) & 0x7fff) == s) n++;
+  return n;
 }
-static int find_bone(const U64* ped, int tag) { GUARD(find_bone_(ped, tag), -1) }
-
-static void count_lifted(void) {
-    int up = 0;
-    for (int i = 0; i < g_pieces; i++)
-        if (g_piece[i].moved && fabsf(g_piece[i].t[0]) + fabsf(g_piece[i].t[1]) + fabsf(g_piece[i].t[2]) > 0.02f) up = 1;
-    g_lifted = up;
-}
-// Only the script thread changes these, so it may read them freely. The game is asked before
-// the lock is taken: it might wait for the very step that wants the lock.
-typedef struct { void* state; int root, bone, fresh; } Asked;
-static Asked ask(const U64* ped, int tag) {
-    Asked a = {g_state, g_root, -2, 0};
-    const ULONGLONG now = GetTickCount64();
-    const int new_ped = ped[0] != g_ped[0] || ped[1] != g_ped[1];
-    if (new_ped || !g_state || now - g_looked > 250) a.state = find_state(ped, &a.root), a.fresh = 1;
-    if (!new_ped) for (int i = 0; i < g_pieces; i++) if (g_piece[i].tag == tag) a.bone = g_piece[i].bone;
-    if (a.bone == -2) a.bone = find_bone(ped, tag);
-    return a;
-}
-// Called with the lock held.
-static Piece* piece(const U64* ped, int tag, const Asked* a) {
-    if (ped[0] != g_ped[0] || ped[1] != g_ped[1]) g_ped[0] = ped[0], g_ped[1] = ped[1], g_pieces = 0;
-    if (a->fresh) g_state = a->state, g_root = a->root, g_looked = GetTickCount64();
-    for (int i = 0; i < g_pieces; i++) if (g_piece[i].tag == tag) return &g_piece[i];
-    if (g_pieces == PIECES || a->bone < 0) return 0;
-    Piece* p = &g_piece[g_pieces];
-    memset(p, 0, sizeof(*p));
-    p->tag = tag, p->q[3] = 1;
-    p->bone = a->bone;
-    g_pieces++;
-    return p;
-}
-static void mul(const float* a, const float* b, float* o) {
-    const float r[4] = {
-        a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
-        a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
-        a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
-        a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]};
-    memcpy(o, r, sizeof(r));
-}
-static void turn_vec(const float* q, const float* v, float* o) {
-    const float c[3] = {2 * (q[1] * v[2] - q[2] * v[1]), 2 * (q[2] * v[0] - q[0] * v[2]), 2 * (q[0] * v[1] - q[1] * v[0])};
-    const float r[3] = {v[0] + q[3] * c[0] + q[1] * c[2] - q[2] * c[1], v[1] + q[3] * c[1] + q[2] * c[0] - q[0] * c[2],
-                        v[2] + q[3] * c[2] + q[0] * c[1] - q[1] * c[0]};
-    memcpy(o, r, sizeof(r));
-}
-
-static BOOL on_turn(const U64* ped, int tag, float x, float y, float z) {
-    U64 who[2] = {ped[0], ped[1]};
-    const BOOL ok = g_turn(ped, tag, x, y, z);
-    if (!ok) return ok;
-    const float h = 0.00872664626f;
-    const float qx[4] = {sinf(x * h), 0, 0, cosf(x * h)}, qy[4] = {0, sinf(y * h), 0, cosf(y * h)}, qz[4] = {0, 0, sinf(z * h), cosf(z * h)};
-    const Asked a = ask(who, tag);
-    AcquireSRWLockExclusive(&g_lock);
-    Piece* p = piece(who, tag, &a);
-    if (p) { mul(qx, qy, p->q); mul(p->q, qz, p->q); p->turned = 1; }
-    ReleaseSRWLockExclusive(&g_lock);
-    return ok;
-}
-static BOOL on_move(const U64* ped, int tag, float x, float y, float z, float sx, float sy, float sz) {
-    U64 who[2] = {ped[0], ped[1]};
-    const BOOL ok = g_move(ped, tag, x, y, z, sx, sy, sz);
-    if (!ok) return ok;
-    const Asked a = ask(who, tag);
-    AcquireSRWLockExclusive(&g_lock);
-    Piece* p = piece(who, tag, &a);
-    if (p) { p->t[0] = x, p->t[1] = y, p->t[2] = z, p->moved = 1; count_lifted(); }
-    ReleaseSRWLockExclusive(&g_lock);
-    return ok;
-}
-static void forget(const U64* who, int tag, int turns) {
-    AcquireSRWLockExclusive(&g_lock);
-    if (who[0] == g_ped[0] && who[1] == g_ped[1]) {
-        for (int i = 0; i < g_pieces; i++) {
-            Piece* p = &g_piece[i];
-            if (tag && p->tag != tag) continue;
-            if (turns) p->turned = 0; else p->moved = 0;
-        }
-        count_lifted();
+// table and values are private copies; each moved bone gets a slot of its own after the values.
+// Returns the bytes of values now in use, or 0 if it can't be done.
+static uint32_t apply(uint8_t *table, int count, uint8_t *values, uint32_t used, uint32_t room,
+                      const Bone *b, int n, const Rest *rest, int *done, int *skipped) {
+  used = (used + 15) & ~15u; *done = *skipped = 0;
+  for (int i = 0; i < n; i++) {
+    int k = b[i].index;
+    if (!b[i].has_q && !b[i].has_move) continue;
+    if (k < 0 || k >= count) { *skipped += b[i].has_q + b[i].has_move; continue; }
+    for (int part = 0; part < 2; part++) {
+      if (part ? !b[i].has_move : !b[i].has_q) continue;
+      uint8_t *e = table + HEAD + k*ENTRY + (part ? MOVE : ROT);
+      uint16_t was = rd16(e); uint32_t from = (was & 0x7fffu) * 4u;
+      if (from + 16 > used || used + 16 > room || used / 4 > 0x7fff) return 0;
+      float v[4];
+      if (unset(values + from)) memcpy(v, part ? rest[i].t : rest[i].q, 16); else memcpy(v, values + from, 16);
+      if (part) { for (int c = 0; c < 3; c++) v[c] += b[i].move[c]; }
+      else {
+        float o[4]; qmul(v, b[i].q, o);
+        float d = v[0]*o[0] + v[1]*o[1] + v[2]*o[2] + v[3]*o[3];
+        for (int c = 0; c < 4; c++) v[c] = d < 0 ? -o[c] : o[c];
+      }
+      memcpy(values + used, v, 16);
+      wr16(e, (uint16_t)((was & 0x8000u) | (used / 4)));
+      used += 16; ++*done;
     }
-    ReleaseSRWLockExclusive(&g_lock);
-}
-static void on_turn_clear(const U64* ped, int tag) { U64 w[2] = {ped[0], ped[1]}; g_turn_clear(ped, tag); forget(w, tag, 1); }
-static void on_move_clear(const U64* ped, int tag) { U64 w[2] = {ped[0], ped[1]}; g_move_clear(ped, tag); forget(w, tag, 0); }
-
-// ---- the clothes step
-typedef struct { float* frame; int users, n; struct { int at; U32 was[4], put[4]; } ch[PIECES * 2]; } Shown;
-static Shown g_shown[4];
-
-static __declspec(noinline) U64 sign(U64 frame, U64 skel) {
-    const U64 k = 0x9DDFEA08EB382D69ull;
-    U64 a = ((frame + 0x651E95C4D06FBFB1ull) ^ skel) * k;
-    const U64 b = skel ^ a;
-    a = ((a >> 47) ^ b) * k;
-    return ((a >> 47) ^ a) * k;
-}
-typedef struct { float* frame; const U8* rec; int count; U32 bytes; const U8* state; } Job;
-static __declspec(noinline) int read_job_(const U8* j, Job* o) {
-    float* frame = *(float* const*)(j + 0x28);
-    const U8* desc = *(const U8* const*)(j + 0x30);
-    const U8* owner = *(const U8* const*)(j + 0x38);
-    if (!looks_ok(frame) || ((U64)frame & 15) || !looks_ok(desc) || !looks_ok(owner)) return 0;
-    const U8* parts = *(const U8* const*)(owner + 0x98);
-    if (!looks_ok(parts)) return 0;
-    const U8 slot = parts[0xC0 + g_base[RVA_SKEL_KIND]];
-    if (slot == 0xFF) return 0;
-    const U8* comp = *(const U8* const*)(parts + 0x10 + (size_t)slot * 8);
-    if (!looks_ok(comp)) return 0;
-    const U8* state = *(const U8* const*)(comp + 0x60);
-    if (state != (const U8*)g_state || !looks_ok(state)) return 0; // someone else
-    const U8* hold = *(const U8* const*)(owner + 0x88);
-    if (!looks_ok(hold)) return -1;
-    if (*(const U64*)hold != sign(*(const U64*)(desc + 0x28), *(const U64*)(state + 0x1B8))) return -1;
-    o->bytes = *(const U32*)(desc + 0x34);
-    o->count = (int)(*(const U32*)(hold + 0x18) / 12u);
-    if (o->bytes < 16 || o->bytes > 0x100000u || o->count <= 0 || o->count > 4096) return -1;
-    o->frame = frame, o->rec = hold + 0x20, o->state = state;
-    return 1;
-}
-static int read_job(const U8* j, Job* o) { GUARD(read_job_(j, o), 0) }
-
-// The bone's own rest pose: rotation, then place.
-static const float* rest_of(const U8* state, int bone) {
-    const U32 groups = *(const U32*)(state + 0x14);
-    for (U32 g = 0; g < groups && g < 64; g++) {
-        const U8* grp = *(const U8* const*)(state + 0x18 + 8 * g);
-        if (!looks_ok(grp)) return 0;
-        const int n = *(const U16*)(grp + 0x6C);
-        if (bone < n) {
-            const U8* def = *(const U8* const*)(grp + 0x28);
-            return looks_ok(def) ? (const float*)(def + 0x50 * bone) : 0;
-        }
-        bone -= n;
-    }
-    return 0;
-}
-// Where a bone's turn (which 1) or place (which 0) is in the pose, if it has one to itself.
-static int channel(const Job* j, int bone, int which) {
-    if (bone < 0 || bone >= j->count) return -1;
-    const U16* r = (const U16*)j->rec;
-    const int at = r[bone * 6 + which];
-    if ((at & 0x8000) || (at & 3) || (U32)(at + 4) * 4 > j->bytes) return -1;
-    for (int b = 0; b < j->count; b++) if (b != bone && (r[b * 6 + which] & 0x7FFF) == at) return -1;
-    return at;
-}
-static int is_blank(const float* c) { const U32* b = (const U32*)c; return (b[0] & b[1] & b[2] & b[3]) == 0xFFFFFFFFu; }
-static void put(Shown* s, int at, const float* now) {
-    memcpy(s->ch[s->n].was, s->frame + at, 16);
-    memcpy(s->frame + at, now, 16);
-    memcpy(s->ch[s->n].put, now, 16);
-    s->ch[s->n++].at = at;
-}
-static __declspec(noinline) int show_(const Job* j, Shown* s) {
-    int root_moved = 0;
-    for (int i = 0; i < g_pieces; i++) {
-        const Piece* p = &g_piece[i];
-        const float* rest = rest_of(j->state, p->bone);
-        if (!rest) { g_missed++; continue; }
-        if (p->moved) {
-            const int at = channel(j, p->bone, 0);
-            if (at >= 0) {
-                float v[4];
-                memcpy(v, is_blank(j->frame + at) ? rest + 4 : j->frame + at, 16);
-                if (is_blank(j->frame + at)) v[3] = 0;
-                for (int k = 0; k < 3; k++) v[k] += p->t[k];
-                put(s, at, v);
-                g_set++;
-            } else if (!root_moved && g_root >= 0 && (p->tag == TAG_PELVIS || p->tag == TAG_SPINE)) {
-                // Hips without a place of their own: move what both halves hang from.
-                const int rp = channel(j, g_root, 0), rq = channel(j, g_root, 1);
-                const float* r0 = rest_of(j->state, g_root);
-                if (rp >= 0 && r0) {
-                    float v[4], t[3];
-                    const float* q = rq >= 0 && !is_blank(j->frame + rq) ? j->frame + rq : r0;
-                    turn_vec(q, p->t, t);
-                    memcpy(v, is_blank(j->frame + rp) ? r0 + 4 : j->frame + rp, 16);
-                    if (is_blank(j->frame + rp)) v[3] = 0;
-                    for (int k = 0; k < 3; k++) v[k] += t[k];
-                    put(s, rp, v);
-                    g_set++;
-                } else g_missed++;
-                root_moved = 1;
-            } else if (!root_moved) g_missed++;
-        }
-        if (p->turned) {
-            const int at = channel(j, p->bone, 1);
-            if (at >= 0) {
-                float was[4], q[4];
-                memcpy(was, is_blank(j->frame + at) ? rest : j->frame + at, 16);
-                mul(was, p->q, q);
-                if (q[0] * was[0] + q[1] * was[1] + q[2] * was[2] + q[3] * was[3] < 0) for (int k = 0; k < 4; k++) q[k] = -q[k];
-                put(s, at, q);
-                g_set++;
-            } else g_missed++;
-        }
-    }
-    return 1;
-}
-static int show(const Job* j, Shown* s) { GUARD(show_(j, s), 0) }
-static __declspec(noinline) int restore_(Shown* s) {
-    for (int i = s->n - 1; i >= 0; i--)
-        if (!memcmp(s->frame + s->ch[i].at, s->ch[i].put, 16)) memcpy(s->frame + s->ch[i].at, s->ch[i].was, 16);
-    return 1;
-}
-static int restore(Shown* s) { GUARD(restore_(s), 0) }
-
-static U8 on_job(void* job) {
-    if (!g_lifted || !looks_ok(job)) return g_job(job);
-    Shown* s = 0;
-    Job j;
-    char line[200];
-    line[0] = 0;
-    AcquireSRWLockExclusive(&g_lock);
-    const int is = g_lifted ? read_job(job, &j) : 0;
-    if (is < 0) g_strange++;
-    if (is > 0) {
-        // Several of these can run at once on one pose: the first shows it, the last puts it back.
-        for (int i = 0; i < 4 && !s; i++) if (g_shown[i].users && g_shown[i].frame == j.frame) s = &g_shown[i];
-        if (s) s->users++;
-        else {
-            for (int i = 0; i < 4 && !s; i++) if (!g_shown[i].users) s = &g_shown[i];
-            if (s) { s->frame = j.frame, s->n = 0, s->users = 1; show(&j, s); }
-        }
-        g_ran++;
-    }
-    const ULONGLONG now = GetTickCount64();
-    if (g_says < 8 && now - g_said > 5000 && g_ran + g_strange > 20) {
-        snprintf(line, sizeof(line), "BikeRiderCloth: clothes shown his pose %u times, %u changes, %u not possible, %u unreadable", g_ran, g_set, g_missed, g_strange);
-        g_said = now, g_says++, g_ran = g_set = g_missed = g_strange = 0;
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-    if (line[0] && g_log) g_log(line);
-    const U8 r = g_job(job);
-    if (s) {
-        AcquireSRWLockExclusive(&g_lock);
-        if (--s->users == 0) restore(s);
-        ReleaseSRWLockExclusive(&g_lock);
-    }
-    return r;
+  }
+  return used;
 }
 
-static int same(U32 rva, const U8* want, int n) { return !memcmp(g_base + rva, want, n); }
-static __declspec(noinline) int known_build_(void) {
-    return same(RVA_CLOTH_JOB, B_CLOTH, 12) && same(RVA_ENTITY, B_ENTITY, 10) && same(RVA_SKELETON, B_SKELETON, 10) && same(RVA_BONE, B_BONE, 10);
-}
-static int known_build(void) { GUARD(known_build_(), 0) }
+// ---- the game and ViceHook
 
-static void say(const char* s) { if (g_log) g_log(s); }
-static void stop(void) {
-    g_lifted = 0;
-    for (int i = 4; i >= 0; i--) if (g_ids[i]) { g_unhook(g_ids[i]); g_ids[i] = 0; }
-}
-static void start(void) {
-    if (g_ids[0]) return;
-    HMODULE vh = GetModuleHandleA("ViceHook.dll");
-    if (!vh) return;
-#define GET(var, type, name) var = (type)(void*)GetProcAddress(vh, name)
-    BaseFn GET(base, BaseFn, "getGameBase");
-    GET(g_log, LogFn, "logLine");
-    GET(g_hook, HookFn, "hookInstall");
-    GET(g_unhook, UnhookFn, "hookRemove");
-    void* turn = (void*)GetProcAddress(vh, "pedBoneRotationSet");
-    void* turn_off = (void*)GetProcAddress(vh, "pedBoneRotationClear");
-    void* move = (void*)GetProcAddress(vh, "pedBoneTransformSet");
-    void* move_off = (void*)GetProcAddress(vh, "pedBoneTransformClear");
-    if (!base || !g_hook || !g_unhook || !turn || !turn_off || !move || !move_off) { say("BikeRiderCloth: needs ViceHook 0.28.1 or newer, off"); return; }
-    g_base = (U8*)base();
-    if (!g_base || !known_build()) { say("BikeRiderCloth: not the game build it knows, off"); return; }
-    g_entity = (EntityFn)(void*)(g_base + RVA_ENTITY);
-    g_skeleton = (SkeletonFn)(void*)(g_base + RVA_SKELETON);
-    g_bone = (BoneFn)(void*)(g_base + RVA_BONE);
-    g_ids[0] = g_hook(g_me, turn, (void*)on_turn, (void**)&g_turn, 0, 0);
-    g_ids[1] = g_hook(g_me, turn_off, (void*)on_turn_clear, (void**)&g_turn_clear, 0, 0);
-    g_ids[2] = g_hook(g_me, move, (void*)on_move, (void**)&g_move, 0, 0);
-    g_ids[3] = g_hook(g_me, move_off, (void*)on_move_clear, (void**)&g_move_clear, 0, 0);
-    if (g_ids[0] && g_ids[1] && g_ids[2] && g_ids[3])
-        g_ids[4] = g_hook(g_me, g_base + RVA_CLOTH_JOB, (void*)on_job, (void**)&g_job, B_CLOTH, 12);
-    if (!g_ids[4]) {
-        char t[120];
-        snprintf(t, sizeof(t), "BikeRiderCloth: could not hook (%d %d %d %d %d), off", g_ids[0], g_ids[1], g_ids[2], g_ids[3], g_ids[4]);
-        stop();
-        say(t);
-        return;
-    }
-    say("BikeRiderCloth: on, his clothes follow him");
+typedef struct { uint64_t a, b; } Ent; // ViceHook passes an entity as 16 bytes, by address
+typedef int (*RotSet)(const Ent *, uint32_t, float, float, float);
+typedef void (*Clear)(const Ent *, uint32_t);
+typedef int (*MoveSet)(const Ent *, uint32_t, float, float, float, float, float, float);
+typedef uint64_t (*Update)(uint8_t *);
+typedef void (*Fill)(void *, void *, const uint8_t *, const uint8_t **);
+typedef int (*HookInstall)(HMODULE, void *, void *, void **, const void *, int);
+typedef void (*HookRemove)(int);
+
+#define MAXB 64
+#define TABLE_ROOM 0x10000
+#define VALUE_ROOM 0x24000
+static HMODULE self;
+static uint8_t *game;
+static void (*say)(const char *);
+static HookInstall hook_install; static HookRemove hook_remove;
+static int hooks[6];
+static RotSet o_rot; static Clear o_rot_clear, o_move_clear; static MoveSet o_move; static Update o_update; static Fill o_fill;
+static void *(*ent_ptr)(const Ent *); static uint8_t *(*ent_skel)(void *); static int (*ent_bone)(void *, uint32_t);
+
+static SRWLOCK lock = SRWLOCK_INIT;
+static Ent who; static uint8_t *skel; static ULONGLONG looked;
+static Bone bones[MAXB]; static int nbones;
+static volatile LONG active; // he has been moved, not only turned
+static uint32_t s_updates, s_done, s_skipped, s_failed, s_lines, s_told; static ULONGLONG s_when;
+static uint64_t told[4];
+
+typedef struct { const uint8_t *values; uint64_t key; uint32_t size; uint8_t *skel; int n; Bone b[MAXB]; uint8_t *table, *vals; const uint8_t *swap; int used, done, skipped, failed; } Job;
+static __thread Job *job;
+
+static int ok(const void *p) { uintptr_t v = (uintptr_t)p; return v >= 0x10000 && v < 0x7fffffffffffull; }
+#define P(p, o) (*(uint8_t **)((uint8_t *)(p) + (o)))
+#define U32(p, o) (*(uint32_t *)((uint8_t *)(p) + (o)))
+#define U64(p, o) (*(uint64_t *)((uint8_t *)(p) + (o)))
+
+static uint64_t mix(uint64_t x, uint64_t y) {
+  uint64_t a = (x + 0x651e95c4d06fbfb1ull) ^ y; a *= 0x9ddfea08eb382d69ull;
+  uint64_t b = (a >> 47) ^ (y ^ a); b *= 0x9ddfea08eb382d69ull;
+  return ((b >> 47) ^ b) * 0x9ddfea08eb382d69ull;
 }
 
-__declspec(dllexport) void ViceHookOnLoad(void) { start(); }
-BOOL WINAPI DllMain(HINSTANCE me, DWORD why, LPVOID ending) {
-    if (why == DLL_PROCESS_ATTACH) { g_me = me; DisableThreadLibraryCalls(me); }
-    if (why == DLL_PROCESS_DETACH && !ending) { stop(); Sleep(30); }
-    return TRUE;
+static void refresh(void) {
+  int act = 0;
+  for (int i = 0; i < nbones; i++)
+    if (bones[i].has_move && fabsf(bones[i].move[0]) + fabsf(bones[i].move[1]) + fabsf(bones[i].move[2]) > 0.02f) act = 1;
+  active = act;
+}
+// Called with the lock held, from the script thread.
+static Bone *slot(const Ent *e, uint32_t tag, void *ent, uint8_t *sk) {
+  if (e->a != who.a || e->b != who.b || (sk && sk != skel)) { who = *e; nbones = 0; skel = sk; }
+  for (int i = 0; i < nbones; i++) if (bones[i].tag == tag) return &bones[i];
+  if (nbones == MAXB || !ent) return NULL;
+  Bone *b = &bones[nbones]; memset(b, 0, sizeof *b);
+  b->tag = tag; b->index = ent_bone(ent, tag); b->q[3] = 1; nbones++;
+  return b;
+}
+// Looking him up again four times a second is enough while the same bones keep moving.
+static int fresh(const Ent *e, uint32_t tag) {
+  int f = 0; AcquireSRWLockShared(&lock);
+  if (e->a == who.a && e->b == who.b && skel && GetTickCount64() - looked < 250) for (int i = 0; i < nbones; i++) if (bones[i].tag == tag) f = 1;
+  ReleaseSRWLockShared(&lock); return f;
+}
+static void find(const Ent *e, uint32_t tag, void **ent, uint8_t **sk) {
+  *ent = NULL; *sk = NULL; if (fresh(e, tag)) return;
+  looked = GetTickCount64(); *ent = ent_ptr(e); *sk = ok(*ent) ? ent_skel(*ent) : NULL; if (!ok(*ent)) *ent = NULL;
+}
+
+static int h_rot(const Ent *e, uint32_t tag, float x, float y, float z) {
+  Ent id = *e; int r = o_rot(e, tag, x, y, z);
+  if (!r) return r;
+  const float h = 3.14159265f / 360.0f;
+  float a[4] = { sinf(x*h), 0, 0, cosf(x*h) }, b[4] = { 0, sinf(y*h), 0, cosf(y*h) }, c[4] = { 0, 0, sinf(z*h), cosf(z*h) }, t[4], q[4];
+  qmul(a, b, t); qmul(t, c, q);
+  void *ent; uint8_t *sk; find(&id, tag, &ent, &sk);
+  AcquireSRWLockExclusive(&lock);
+  Bone *s = slot(&id, tag, ent, sk); if (s) { memcpy(s->q, q, 16); s->has_q = 1; }
+  ReleaseSRWLockExclusive(&lock);
+  return r;
+}
+static int h_move(const Ent *e, uint32_t tag, float x, float y, float z, float sx, float sy, float sz) {
+  Ent id = *e; int r = o_move(e, tag, x, y, z, sx, sy, sz);
+  if (!r) return r;
+  void *ent; uint8_t *sk; find(&id, tag, &ent, &sk);
+  AcquireSRWLockExclusive(&lock);
+  Bone *s = slot(&id, tag, ent, sk); if (s) { s->move[0] = x; s->move[1] = y; s->move[2] = z; s->has_move = 1; }
+  refresh();
+  ReleaseSRWLockExclusive(&lock);
+  return r;
+}
+static void clear(const Ent id, uint32_t tag, int move) {
+  AcquireSRWLockExclusive(&lock);
+  if (id.a == who.a && id.b == who.b) {
+    for (int i = 0; i < nbones; i++) if (!tag || bones[i].tag == tag) { if (move) bones[i].has_move = 0; else bones[i].has_q = 0; }
+    refresh();
+  }
+  ReleaseSRWLockExclusive(&lock);
+}
+static void h_rot_clear(const Ent *e, uint32_t tag) { Ent id = *e; o_rot_clear(e, tag); clear(id, tag, 0); }
+static void h_move_clear(const Ent *e, uint32_t tag) { Ent id = *e; o_move_clear(e, tag); clear(id, tag, 1); }
+
+// Is this update for clothes on him? 1 yes, 0 no.
+static int his(uint8_t *c, uint8_t *sk, Job *j) {
+  uint8_t *vals = P(c, 0x28), *desc = P(c, 0x30), *info = P(c, 0x38);
+  if (!ok(vals) || ((uintptr_t)vals & 15) || !ok(desc) || !ok(info)) return 0;
+  uint8_t *set = P(info, 0x98); if (!ok(set)) return 0;
+  uint8_t k = set[0xc0 + game[0xab7f600]]; if (k == 0xff) return 0;
+  uint8_t *comp = P(set, 0x10 + k * 8); if (!ok(comp) || P(comp, 0x60) != sk) return 0;
+  uint8_t *table = P(info, 0x88); if (!ok(table)) return 0;
+  if (U64(table, 0) != mix(U64(desc, 0x28), U64(sk, 0x1b8))) return 0;
+  uint32_t size = U32(desc, 0x34); if (size < 0x10 || size > VALUE_ROOM - 0x1000) return 0;
+  j->values = vals; j->key = U64(table, 0); j->size = size; j->skel = sk;
+  return 1;
+}
+static void rest_pose(uint8_t *sk, const Bone *b, Rest *r) {
+  memset(r, 0, sizeof *r); r->q[3] = 1;
+  int i = b->index; uint32_t parts = U32(sk, 0x14); if (parts > 64) parts = 64;
+  for (uint32_t p = 0; i >= 0 && p < parts; p++) {
+    uint8_t *part = P(sk, 0x18 + p * 8); if (!ok(part)) return;
+    int n = *(uint16_t *)(part + 0x6c);
+    if (i < n) { uint8_t *a = P(part, 0x28); if (ok(a)) memcpy(r, a + i * 0x50, 32); return; }
+    i -= n;
+  }
+}
+static void h_fill(void *box, void *sk, const uint8_t *vals, const uint8_t **ref) {
+  Job *j = job;
+  if (j && j->values && vals == j->values) {
+    const uint8_t *mine = NULL; const uint8_t *use = NULL;
+    __try {
+      const uint8_t *t = *ref; uint32_t bytes = ok(t) ? U32(t, 0x18) : 0;
+      if (bytes >= ENTRY && bytes <= 0xC00B && U64(t, 0) == j->key) {
+        Rest rest[MAXB]; for (int i = 0; i < j->n; i++) rest_pose(j->skel, &j->b[i], &rest[i]);
+        memcpy(j->table, t, HEAD + bytes); memcpy(j->vals, vals, j->size);
+        if (apply(j->table, bytes / ENTRY, j->vals, j->size, VALUE_ROOM, j->b, j->n, rest, &j->done, &j->skipped)) { mine = j->table; use = j->vals; }
+      }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { mine = NULL; }
+    if (mine) { j->used = 1; j->swap = mine; o_fill(box, sk, use, &j->swap); return; }
+    j->failed = 1;
+  }
+  o_fill(box, sk, vals, ref);
+}
+static const char *name(uint32_t t) {
+  static const struct { uint32_t t; const char *n; } N[] = { {0xf936,"root"},{0xdb88,"pelvis"},{0x2d31,"spine_root"},{0x384a,"spine0"},{0x384b,"spine1"},{0x384c,"spine2"},{0x384d,"spine3"},{0x5226,"head"},{0x93f1,"l_upperarm"},{0xd1ab,"l_forearm"},{0x872e,"l_hand"},{0xb3f1,"r_upperarm"},{0xd3ab,"r_forearm"},{0x590e,"r_hand"},{0xffc6,"l_thigh"},{0xd750,"l_calf"},{0xb18e,"l_foot"},{0x1ae4,"r_thigh"},{0xa930,"r_calf"},{0x836e,"r_foot"} };
+  for (unsigned i = 0; i < sizeof N / sizeof *N; i++) if (N[i].t == t) return N[i].n;
+  return "other";
+}
+// Once for each kind of pose: which of his bones 0.1 could not have moved, for the log.
+static int describe(uint8_t *c, const Job *j, char *out, int room) {
+  for (uint32_t i = 0; i < s_told; i++) if (told[i] == j->key) return 0;
+  if (s_told == 4) return 0;
+  told[s_told++] = j->key;
+  uint8_t *t = P(P(c, 0x38), 0x88); int count = U32(t, 0x18) / ENTRY;
+  int at = snprintf(out, room, "BikeRiderCloth: pose of %d bones, %u bytes; sharing a slot:", count, j->size), any = 0;
+  for (int i = 0; i < j->n && at < room - 40; i++) {
+    const Bone *b = &j->b[i]; if (b->index < 0 || b->index >= count) { at += snprintf(out + at, room - at, " %s(missing)", name(b->tag)); any = 1; continue; }
+    int r = b->has_q ? sharing(t, count, b->index, ROT) : 1, m = b->has_move ? sharing(t, count, b->index, MOVE) : 1;
+    if (r > 1) { at += snprintf(out + at, room - at, " %s(%d)", name(b->tag), r); any = 1; }
+    if (m > 1 && at < room - 40) { at += snprintf(out + at, room - at, " %s move(%d)", name(b->tag), m); any = 1; }
+  }
+  if (!any) snprintf(out + at, room - at, " none");
+  return 1;
+}
+static uint64_t h_update(uint8_t *c) {
+  static __thread Job mine; static __thread int broken;
+  char line[1000]; int tell = 0;
+  if (!active || broken || job || !ok(c)) return o_update(c);
+  Job *j = &mine;
+  if (!j->table) {
+    uint8_t *m = VirtualAlloc(NULL, TABLE_ROOM + VALUE_ROOM, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!m) { broken = 1; return o_update(c); }
+    j->table = m; j->vals = m + TABLE_ROOM;
+  }
+  j->values = NULL; j->used = j->done = j->skipped = j->failed = 0;
+  int go = 0;
+  AcquireSRWLockShared(&lock);
+  uint8_t *sk = skel; j->n = nbones; memcpy(j->b, bones, sizeof(Bone) * nbones);
+  ReleaseSRWLockShared(&lock);
+  if (ok(sk)) { __try { go = his(c, sk, j); } __except (EXCEPTION_EXECUTE_HANDLER) { go = 0; } }
+  if (!go) return o_update(c);
+  AcquireSRWLockExclusive(&lock);
+  __try { tell = describe(c, j, line, sizeof line); } __except (EXCEPTION_EXECUTE_HANDLER) { tell = 0; }
+  ReleaseSRWLockExclusive(&lock);
+  if (tell) say(line);
+  job = j; uint64_t r = o_update(c); job = NULL;
+  tell = 0;
+  AcquireSRWLockExclusive(&lock);
+  s_updates++; s_done += j->done; s_skipped += j->skipped; s_failed += j->failed || !j->used;
+  ULONGLONG now = GetTickCount64();
+  if (s_lines < 12 && now - s_when > 5000 && s_updates > 20) {
+    snprintf(line, sizeof line, "BikeRiderCloth: clothes given his pose %u times, %u changes, %u bones not there, %u updates left alone", s_updates, s_done, s_skipped, s_failed);
+    s_when = now; s_lines++; s_updates = s_done = s_skipped = s_failed = 0; tell = 1;
+  }
+  ReleaseSRWLockExclusive(&lock);
+  if (tell) say(line);
+  return r;
+}
+
+static const uint8_t B_UPDATE[12] = {0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x56,0x57,0x55,0x53};
+static const uint8_t B_FILL[12] = {0x41,0x56,0x56,0x57,0x53,0x48,0x83,0xec,0x28,0x48,0x89,0xd7};
+static const uint8_t B_PTR[10] = {0x56,0x48,0x83,0xec,0x20,0xe8,0x86,0x8f,0x1c,0xfb};
+static const uint8_t B_SKEL[10] = {0x56,0x48,0x83,0xec,0x20,0x48,0x89,0xce,0xe8,0x43};
+static const uint8_t B_BONE[10] = {0x56,0x57,0x48,0x83,0xec,0x28,0x48,0x85,0xc9,0x74};
+static void unhook(void) { active = 0; for (int i = 5; i >= 0; i--) if (hooks[i]) { hook_remove(hooks[i]); hooks[i] = 0; } }
+
+__declspec(dllexport) void ViceHookOnLoad(void) {
+  if (hooks[0]) return;
+  HMODULE v = GetModuleHandleA("ViceHook.dll"); if (!v) return;
+  uint8_t *(*base)(void) = (void *)GetProcAddress(v, "getGameBase");
+  say = (void *)GetProcAddress(v, "logLine");
+  hook_install = (void *)GetProcAddress(v, "hookInstall"); hook_remove = (void *)GetProcAddress(v, "hookRemove");
+  void *rs = (void *)GetProcAddress(v, "pedBoneRotationSet"), *rc = (void *)GetProcAddress(v, "pedBoneRotationClear");
+  void *ms = (void *)GetProcAddress(v, "pedBoneTransformSet"), *mc = (void *)GetProcAddress(v, "pedBoneTransformClear");
+  if (!say) return;
+  if (!base || !hook_install || !hook_remove || !rs || !rc || !ms || !mc) { say("BikeRiderCloth: needs ViceHook 0.28.1 or newer, off"); return; }
+  game = base();
+  if (!game || memcmp(game + 0x48b0590, B_UPDATE, 12) || memcmp(game + 0x50894c0, B_FILL, 12) || memcmp(game + 0x526e340, B_PTR, 10)
+      || memcmp(game + 0x4e258a0, B_SKEL, 10) || memcmp(game + 0x4bea240, B_BONE, 10)) { say("BikeRiderCloth: not the game build it knows, off"); return; }
+  ent_ptr = (void *)(game + 0x526e340); ent_skel = (void *)(game + 0x4e258a0); ent_bone = (void *)(game + 0x4bea240);
+  hooks[0] = hook_install(self, rs, h_rot, (void **)&o_rot, NULL, 0);
+  hooks[1] = hook_install(self, rc, h_rot_clear, (void **)&o_rot_clear, NULL, 0);
+  hooks[2] = hook_install(self, ms, h_move, (void **)&o_move, NULL, 0);
+  hooks[3] = hook_install(self, mc, h_move_clear, (void **)&o_move_clear, NULL, 0);
+  hooks[4] = hook_install(self, game + 0x50894c0, h_fill, (void **)&o_fill, B_FILL, 12);
+  hooks[5] = hook_install(self, game + 0x48b0590, h_update, (void **)&o_update, B_UPDATE, 12);
+  for (int i = 0; i < 6; i++) if (!hooks[i]) {
+    char l[120]; snprintf(l, sizeof l, "BikeRiderCloth: could not hook (%d %d %d %d %d %d), off", hooks[0], hooks[1], hooks[2], hooks[3], hooks[4], hooks[5]);
+    unhook(); say(l); return;
+  }
+  say("BikeRiderCloth 0.2: on, his clothes follow him");
+}
+BOOL WINAPI DllMain(HINSTANCE m, DWORD why, LPVOID r) {
+  if (why == DLL_PROCESS_ATTACH) { self = m; DisableThreadLibraryCalls(m); }
+  else if (why == DLL_PROCESS_DETACH && !r) { unhook(); Sleep(30); }
+  return TRUE;
 }

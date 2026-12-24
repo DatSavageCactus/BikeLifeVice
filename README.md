@@ -45,7 +45,7 @@ The first time you hold a wheelie, the rider shivers for 2 or 3 seconds while th
 
 ## Requirements
 
-- GTA VI build 1.0.2.1, offline story mode, tested on VODKA 0.7.7
+- GTA VI build 1.0.2.1, offline story mode, tested on VODKA 0.7.7 (Windows) and 0.9.2 (Linux)
 - [VISE](https://github.com/letilav0/VISE) 0.6.0 with its Luau plugin and `scripts\lib` files
 - [ViceHook](https://github.com/0x000NULL/vicehook) 0.29.2, with `ViceLua.asi` from the same release
 - A controller
@@ -55,7 +55,7 @@ VISE and ViceHook can clash. This was tested with VISE's overlay switched off: `
 ## Install
 
 1. Close the game and back up your saves.
-2. Get `BikeLifeVice-v1.1.0.zip` from [Releases](../../releases).
+2. Get `BikeLifeVice-v1.1.1.zip` from [Releases](../../releases).
 3. Extract it into the folder that holds `vodka.exe`, so its `scripts` and `mods` folders merge with yours.
 4. Put `ViceLua.asi` from the ViceHook release in `mods`, if it isn't there already.
 5. Start the game and get on a Sanchez. "Wheelie mod on" shows at the top of the screen.
@@ -65,9 +65,17 @@ VISE and ViceHook can clash. This was tested with VISE's overlay switched off: `
 | `scripts\bike_tricks.luau` | The bike: balance, steering, timer |
 | `mods\scripts\bike_rider\` | The rider's movement |
 | `mods\BikeRiderFast.asi` | Keeps the rider's movement from lagging the game |
-| `mods\BikeRiderCloth.asi` | **Experimental.** Makes his shirt follow him in the seat stand |
+| `mods\BikeRiderCloth.asi` | Makes his clothes follow him in the seat stand |
 
 To remove the mod, take those files out.
+
+## Linux
+
+It works on Linux with VODKA 0.9.2 and GE-Proton 11-17. VISE needs its own `xinput1_4.dll` to load, so start VODKA like this:
+
+```bash
+WINEDLLOVERRIDES="xinput1_4=n,b" ./vodka-launcher
+```
 
 ## Settings
 
@@ -94,11 +102,11 @@ At the top of `bike_rider\main.lua`:
 - **No "Wheelie mod on":** check `vise.log` for `bike_tricks`.
 - **Stiff rider:** `ViceLua.asi` is missing or doesn't match your ViceHook version. Check `ViceHook.log`.
 - **Lag in wheelies:** make sure `BikeRiderFast.asi` is in `mods`. `ViceHook.log` should say `BikeRiderFast: on`.
-- **Crashes with the seat stand:** take `BikeRiderCloth.asi` out of `mods`. It's new and hasn't had much testing. Everything else works without it.
+- **Crashes with the seat stand:** take `BikeRiderCloth.asi` out of `mods`. Everything else works without it.
 
 ## Credits
 
-The [VI-Emotes](https://github.com/skicarver522/VI-Emotes) project (MIT License) worked out where the game handles clothes, which the shirt plugin relies on. Thank you.
+The [VI-Emotes](https://github.com/skicarver522/VI-Emotes) project (MIT License) worked out where the game handles clothes, which the clothes plugin relies on. Thank you.
 
 ## License
 

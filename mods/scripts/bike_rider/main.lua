@@ -1,4 +1,4 @@
--- BikeLifeVice 1.1.0 by DatSavageCactus: the rider
+-- BikeLifeVice 1.1.1 by DatSavageCactus: the rider
 -- Copyright (c) 2026 DatSavageCactus. All rights reserved. No edits or re-uploads without permission: see LICENSE.
 -- Moves the rider's body during wheelies and stoppies.
 -- Goes with bike_tricks.luau, which handles the bike. This only touches the rider.
@@ -1019,4 +1019,4 @@ vh.on_frame(function()
 end)
 
 vh.on_unload(function() let_go() end)
-vh.log("BikeLifeVice rider 1.1.0 ready")
+vh.log("BikeLifeVice rider 1.1.1 ready")

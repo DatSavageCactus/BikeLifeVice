@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+- Clothes no longer stretch in the seat stand. His shirt and shorts now follow his whole body.
+- Tested on Linux through Proton. The new clothes plugin hasn't been tried on Windows yet.
+
 ## 1.1.0
 
 - Foot down in very slow wheelies.
