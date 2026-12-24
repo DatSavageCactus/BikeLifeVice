@@ -1,15 +1,15 @@
 // BikeRiderCloth.asi, part of BikeLifeVice 1.1.1 by DatSavageCactus
 // Copyright (c) 2026 DatSavageCactus. All rights reserved. No edits or re-uploads without permission: see LICENSE.
 //
-// Makes the rider's clothes follow him when the mod stands him up.
+// Makes the rider's clothes follow him when the mod moves him.
 //
 // The game works out loose clothes from a pose that doesn't have ViceHook's bone moves in it, so when
-// he stands on the seat his clothes still hang on a man who is sitting. This hands them the same moves.
+// he stands on the seat or puts a foot down, his clothes still hang on a man who is sitting. This hands them the same moves.
 //
 // 1.1.0 wrote into the game's own pose and had to skip every bone that shares a slot with another one,
 // so part of his clothes stayed behind and stretched. Now each clothes update gets a private copy of the
 // pose with a slot for each moved bone, and the game's own data is only read.
-// It does nothing at all unless the mod is lifting him.
+// It does nothing at all unless the mod is moving him.
 //
 // Where the game keeps these things in build 1.0.2.1 was first worked out by the VI-Emotes project
 // (github.com/skicarver522/VI-Emotes, MIT License). Thank you to them.
@@ -97,7 +97,7 @@ static void *(*ent_ptr)(const Ent *); static uint8_t *(*ent_skel)(void *); stati
 static SRWLOCK lock = SRWLOCK_INIT;
 static Ent who; static uint8_t *skel; static ULONGLONG looked;
 static Bone bones[MAXB]; static int nbones;
-static volatile LONG active; // he has been moved, not only turned
+static volatile LONG active; // any of his bones is moved or turned
 static uint32_t s_updates, s_done, s_skipped, s_failed, s_lines, s_told; static ULONGLONG s_when;
 static uint64_t told[4];
 
@@ -118,7 +118,9 @@ static uint64_t mix(uint64_t x, uint64_t y) {
 static void refresh(void) {
   int act = 0;
   for (int i = 0; i < nbones; i++)
-    if (bones[i].has_move && fabsf(bones[i].move[0]) + fabsf(bones[i].move[1]) + fabsf(bones[i].move[2]) > 0.02f) act = 1;
+    // Half a degree is too little to see, so switching over there doesn't show.
+    if (bones[i].has_q && fabsf(bones[i].q[0]) + fabsf(bones[i].q[1]) + fabsf(bones[i].q[2]) > 0.004f) act = 1;
+    else if (bones[i].has_move && fabsf(bones[i].move[0]) + fabsf(bones[i].move[1]) + fabsf(bones[i].move[2]) > 0.02f) act = 1;
   active = act;
 }
 // Called with the lock held, from the script thread.
@@ -150,6 +152,7 @@ static int h_rot(const Ent *e, uint32_t tag, float x, float y, float z) {
   void *ent; uint8_t *sk; find(&id, tag, &ent, &sk);
   AcquireSRWLockExclusive(&lock);
   Bone *s = slot(&id, tag, ent, sk); if (s) { memcpy(s->q, q, 16); s->has_q = 1; }
+  refresh();
   ReleaseSRWLockExclusive(&lock);
   return r;
 }
@@ -301,7 +304,7 @@ __declspec(dllexport) void ViceHookOnLoad(void) {
     char l[120]; snprintf(l, sizeof l, "BikeRiderCloth: could not hook (%d %d %d %d %d %d), off", hooks[0], hooks[1], hooks[2], hooks[3], hooks[4], hooks[5]);
     unhook(); say(l); return;
   }
-  say("BikeRiderCloth 0.2: on, his clothes follow him");
+  say("BikeRiderCloth 0.3: on, his clothes follow him");
 }
 BOOL WINAPI DllMain(HINSTANCE m, DWORD why, LPVOID r) {
   if (why == DLL_PROCESS_ATTACH) { self = m; DisableThreadLibraryCalls(m); }

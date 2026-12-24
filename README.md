@@ -65,7 +65,7 @@ VISE and ViceHook can clash. This was tested with VISE's overlay switched off: `
 | `scripts\bike_tricks.luau` | The bike: balance, steering, timer |
 | `mods\scripts\bike_rider\` | The rider's movement |
 | `mods\BikeRiderFast.asi` | Keeps the rider's movement from lagging the game |
-| `mods\BikeRiderCloth.asi` | Makes his clothes follow him in the seat stand |
+| `mods\BikeRiderCloth.asi` | Makes his clothes follow him when the mod moves him |
 
 To remove the mod, take those files out.
 
