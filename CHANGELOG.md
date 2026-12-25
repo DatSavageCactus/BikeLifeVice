@@ -1,23 +1,39 @@
 # Changelog
 
+## 1.2.0
+
+- Hand drag: hold RB and pull the right stick back in a wheelie. Works on the bicycles too.
+- Bunny hops on B in a wheelie or stoppie, or within a second after one.
+- Tail tidy for the Double-T, from the mod shop. More plates are planned.
+- Settings menu on F1, saved for each bike.
+- Stoppies on every bike and bicycle except the Boomazoom. The throttle spins the back wheel up for the wheelie, and the bike can roll back freely.
+- Brake and throttle together in a wheelie work like a clutch, without a burnout.
+- Wheelies gain speed like normal riding, building up with the throttle.
+- New: SFB 1000, Alvino V1, and basic wheelies on the Boomazoom.
+- Wheelie heights and the seat stand set up again for each bike. The Aphid no longer does the seat stand.
+- The mod remembers how the rider's watch sits for each outfit.
+- Fixed: tires no longer screech through a whole wheelie.
+- Removed the Tribike. The FCR 1000 is out for now.
+- Outside of tricks the bikes are left alone, on steep hills and jumps too.
+
 ## 1.1.2
 
-- His watch stays on his wrist when the mod moves his arm.
-- His hands reach the bars properly, and his wrists bend a natural amount.
-- Crashing in a wheelie throws him off the bike instead of leaving him sitting on it.
+- The rider's watch stays on the wrist when the mod moves the arm.
+- The rider's hands reach the bars properly, and the wrists bend a natural amount.
+- Crashing in a wheelie throws the rider off the bike instead of leaving them sitting on it.
 - New bikes: Aphid and seven bicycles (BMX, Crusher, Scorcher, Erode, Cruiser, Lombike, Tribike). Bicycles don't do the seat stand.
 - Tested on Linux. The clothes and watch plugin still hasn't been tried on Windows.
 
 ## 1.1.1
 
-- Clothes no longer stretch or stick in the seat stand or with a foot down. His shirt and shorts now follow his whole body.
+- Clothes no longer stretch or stick in the seat stand or with a foot down. The rider's shirt and shorts now follow the whole body.
 - Tested on Linux through Proton. The new clothes plugin hasn't been tried on Windows yet.
 
 ## 1.1.0
 
 - Foot down in very slow wheelies.
 - Seat stand on a tap of the right stick.
-- Experimental plugin that keeps his shirt on him in the seat stand.
+- Experimental plugin that keeps the rider's shirt in place in the seat stand.
 
 ## 1.0.0
 

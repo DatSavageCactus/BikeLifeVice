@@ -1,2 +1,6 @@
 python3 -m ziglang cc -target x86_64-windows-gnu -O2 -shared -s -Wall -o BikeRiderFast.asi bike_rider_fast.c
 python3 -m ziglang cc -target x86_64-windows-gnu -fms-extensions -O2 -shared -s -Wall -o BikeRiderCloth.asi bike_rider_cloth.c
+clang --target=x86_64-w64-windows-gnu -fms-extensions -O2 -shared -s -fuse-ld=lld -Wall -o BikeRiderStill.asi bike_rider_still.c
+clang --target=x86_64-w64-windows-gnu -fms-extensions -O2 -shared -s -fuse-ld=lld -Wall -o BikeWheelieSound.asi bike_wheelie_sound.c
+clang --target=x86_64-w64-windows-gnu -fms-extensions -O2 -shared -s -fuse-ld=lld -Wall -o BikeWheelSpin.asi bike_wheel_spin.c
+clang --target=x86_64-w64-windows-gnu -fms-extensions -O2 -shared -s -fuse-ld=lld -Wall -o BikeTailTidy.asi bike_tail_tidy.c
