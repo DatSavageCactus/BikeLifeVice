@@ -1,7 +1,7 @@
-// BikeRiderCloth.asi, part of BikeLifeVice 1.1.1 by DatSavageCactus
+// BikeRiderCloth.asi, part of BikeLifeVice 1.1.2 by DatSavageCactus
 // Copyright (c) 2026 DatSavageCactus. All rights reserved. No edits or re-uploads without permission: see LICENSE.
 //
-// Makes the rider's clothes follow him when the mod moves him.
+// Makes the rider's clothes and watch follow him when the mod moves him.
 //
 // The game works out loose clothes from a pose that doesn't have ViceHook's bone moves in it, so when
 // he stands on the seat or puts a foot down, his clothes still hang on a man who is sitting. This hands them the same moves.
@@ -90,7 +90,7 @@ static HMODULE self;
 static uint8_t *game;
 static void (*say)(const char *);
 static HookInstall hook_install; static HookRemove hook_remove;
-static int hooks[6];
+static int hooks[7];
 static RotSet o_rot; static Clear o_rot_clear, o_move_clear; static MoveSet o_move; static Update o_update; static Fill o_fill;
 static void *(*ent_ptr)(const Ent *); static uint8_t *(*ent_skel)(void *); static int (*ent_bone)(void *, uint32_t);
 
@@ -123,6 +123,103 @@ static void refresh(void) {
     else if (bones[i].has_move && fabsf(bones[i].move[0]) + fabsf(bones[i].move[1]) + fabsf(bones[i].move[2]) > 0.02f) act = 1;
   active = act;
 }
+// His watch doesn't hang on his arm. It hangs on a helper bone that is fixed to his body, and the game's own
+// animation puts that helper where it expects his wrist. So when his arm is moved, the watch stays behind.
+// While the game has him to itself this learns how the helper sits on the wrist. While he is moved it puts the
+// helper back there, with everything that hangs on it, as soon as the game has worked out his bones.
+typedef uint8_t (*PoseJob)(uint8_t *);
+static PoseJob o_pose;
+static const uint32_t WRIST[2] = { 0x9D9C3D20, 0x0C818530 }; // the last bone of each forearm
+typedef struct { int wrist, helper, seen, known; float q[4], p[3]; } Watch; // q, p: the helper as the wrist sees it
+static Watch watch[2] = { { -1, -1 }, { -1, -1 } };
+static uint8_t *w_skel; static ULONGLONG w_moved; static SRWLOCK w_lock = SRWLOCK_INIT;
+static uint32_t w_n, w_lines; static float w_off, w_worst, w_left, w_turn; static ULONGLONG w_when;
+static void qconj(const float *a, float *o) { o[0] = -a[0]; o[1] = -a[1]; o[2] = -a[2]; o[3] = a[3]; }
+static void qspin(const float *q, const float *v, float *o) {
+  float t[3] = { 2*(q[1]*v[2]-q[2]*v[1]), 2*(q[2]*v[0]-q[0]*v[2]), 2*(q[0]*v[1]-q[1]*v[0]) };
+  float r[3] = { v[0]+q[3]*t[0]+q[1]*t[2]-q[2]*t[1], v[1]+q[3]*t[1]+q[2]*t[0]-q[0]*t[2], v[2]+q[3]*t[2]+q[0]*t[1]-q[1]*t[0] };
+  memcpy(o, r, 12);
+}
+static float gap(const float *a, const float *b) { float x = a[0]-b[0], y = a[1]-b[1], z = a[2]-b[2]; return sqrtf(x*x + y*y + z*z); }
+// Where the helper should be: on the wrist, the way it was learned.
+static void on_wrist(const Watch *w, const float *wrist, float *q, float *p) {
+  qmul(wrist, w->q, q); qspin(wrist, w->p, p); for (int i = 0; i < 3; i++) p[i] += wrist[4 + i];
+}
+typedef struct { uint8_t *own, *all; const int16_t *slot, *parent; int n; } Pose;
+static int pose_of(uint8_t *sk, Pose *o) {
+  uint8_t *m = P(sk, 0); int n = (int)U32(sk, 0x1d4), k = (int)U32(sk, 0x1d8);
+  if (!ok(m) || n < 2 || n > 4000 || k < 2 || k > 4000) return 0;
+  o->own = m; o->all = m + k * 0x30 + 0x30; o->slot = (int16_t *)(m + k * 0x60 + 0x30); o->parent = o->slot + n; o->n = n;
+  return 1;
+}
+static float *at(const Pose *o, int i) { return i >= 0 && i < o->n && o->slot[i] >= 0 && o->slot[i] < o->n ? (float *)(o->all + o->slot[i] * 0x30) : NULL; }
+static void learn(const Pose *o, Watch *w) {
+  float *a = at(o, w->wrist), *root = at(o, 0); if (!a || !root) return;
+  if (w->helper < 0 || w->seen < 30) { // the bone right on his body, not on his arm, that stays at the wrist
+    int best = -1; float d = 0.06f;
+    for (int i = 1; i < o->n; i++) if (o->parent[i] == 0 && i != w->wrist) { float *b = at(o, i); if (b && gap(a + 4, b + 4) < d) { d = gap(a + 4, b + 4); best = i; } }
+    if (best < 0 || best != w->helper) { w->helper = best; w->seen = 0; w->known = 0; return; }
+    if (++w->seen < 30) return;
+  }
+  float *b = at(o, w->helper); if (!b || gap(a + 4, b + 4) > 0.08f) return;
+  float back[4], v[3] = { b[4]-a[4], b[5]-a[5], b[6]-a[6] }; qconj(a, back); qmul(back, b, w->q); qspin(back, v, w->p); w->known = 1;
+}
+static void put_on(const Pose *o, const Watch *w) {
+  float *a = at(o, w->wrist), *b = at(o, w->helper), *root = at(o, 0); if (!w->known || !a || !b || !root || o->parent[w->helper] != 0) return;
+  float q[4], p[3], back[4], turn[4], was[3]; on_wrist(w, a, q, p); memcpy(was, b + 4, 12);
+  if (!(gap(p, was) < 1.5f)) return;
+  qconj(b, back); qmul(q, back, turn);
+  float off = gap(p, was), deg = 2 * acosf(fminf(1, fabsf(turn[3]))) * 57.29578f; w_n++; w_off += off; if (off > w_worst) w_worst = off; if (deg > w_turn) w_turn = deg;
+  static uint8_t mark[4000]; memset(mark, 0, o->n); mark[w->helper] = 1;
+  for (int i = w->helper; i < o->n; i++) {
+    if (i != w->helper) { int up = o->parent[i]; if (up < 0 || up >= i || !mark[up]) continue; mark[i] = 1; }
+    float *x = at(o, i); if (!x) continue;
+    float t[4], v[3] = { x[4]-was[0], x[5]-was[1], x[6]-was[2] }; qmul(turn, x, t); memcpy(x, t, 16); qspin(turn, v, v);
+    for (int k = 0; k < 3; k++) x[4 + k] = v[k] + p[k];
+  }
+  // the same again as his body sees it, for whatever reads that
+  float *l = (float *)(o->own + o->slot[w->helper] * 0x30), v[3] = { p[0]-root[4], p[1]-root[5], p[2]-root[6] }, t[4];
+  qconj(root, back); qmul(back, q, t); memcpy(l, t, 16); qspin(back, v, v); memcpy(l + 4, v, 12);
+}
+static uint8_t h_pose(uint8_t *c) {
+  uint8_t *sk = ok(c) ? P(c, 0x30) : NULL; uint8_t r = o_pose(c);
+  if (!ok(sk) || sk != skel) return r;
+  AcquireSRWLockExclusive(&w_lock);
+  __try {
+    Pose o; ULONGLONG now = GetTickCount64();
+    if (active) w_moved = now;
+    if (sk == w_skel && pose_of(sk, &o)) for (int i = 0; i < 2; i++) if (watch[i].wrist > 0) {
+      if (active) put_on(&o, &watch[i]); else if (now - w_moved > 300) learn(&o, &watch[i]);
+    }
+  } __except (EXCEPTION_EXECUTE_HANDLER) { }
+  ReleaseSRWLockExclusive(&w_lock);
+  return r;
+}
+// The clothes are worked out after his bones, so this sees whether anything moved the watch again. For the log.
+static void look_watch(uint8_t *sk) {
+  char l[260]; int tell = 0;
+  AcquireSRWLockExclusive(&w_lock);
+  __try {
+    Pose o; if (sk == w_skel && pose_of(sk, &o)) for (int i = 0; i < 2; i++) if (watch[i].known) {
+      float *a = at(&o, watch[i].wrist), *b = at(&o, watch[i].helper), q[4], p[3]; if (a && b) { on_wrist(&watch[i], a, q, p); float d = gap(p, b + 4); if (d > w_left) w_left = d; }
+    }
+    ULONGLONG now = GetTickCount64();
+    if (w_lines < 4 && now - w_when > 5000) {
+      snprintf(l, sizeof l, "BikeRiderCloth: watch bones L %d (known %d, %.1f %.1f %.1f cm from the wrist) R %d; put back %u times, was off by %.1f cm on average, %.1f at worst, turned %.0f; still off afterwards by up to %.2f cm",
+        watch[0].helper, watch[0].known, watch[0].p[0]*100, watch[0].p[1]*100, watch[0].p[2]*100, watch[1].helper, w_n, w_n ? w_off / w_n * 100 : 0, w_worst * 100, w_turn, w_left * 100);
+      w_when = now; w_lines++; w_n = 0; w_off = w_worst = w_left = w_turn = 0; tell = 1;
+    }
+  } __except (EXCEPTION_EXECUTE_HANDLER) { }
+  ReleaseSRWLockExclusive(&w_lock);
+  if (tell) say(l);
+}
+static void meet(void *ent, uint8_t *sk) { // script thread, no locks held
+  if (!ent || !ok(sk) || sk == w_skel) return;
+  int a = ent_bone(ent, WRIST[0]), b = ent_bone(ent, WRIST[1]);
+  AcquireSRWLockExclusive(&w_lock);
+  memset(watch, 0, sizeof watch); watch[0].wrist = a; watch[1].wrist = b; watch[0].helper = watch[1].helper = -1; w_moved = GetTickCount64(); w_skel = sk;
+  ReleaseSRWLockExclusive(&w_lock);
+}
 // Called with the lock held, from the script thread.
 static Bone *slot(const Ent *e, uint32_t tag, void *ent, uint8_t *sk) {
   if (e->a != who.a || e->b != who.b || (sk && sk != skel)) { who = *e; nbones = 0; skel = sk; }
@@ -149,7 +246,7 @@ static int h_rot(const Ent *e, uint32_t tag, float x, float y, float z) {
   const float h = 3.14159265f / 360.0f;
   float a[4] = { sinf(x*h), 0, 0, cosf(x*h) }, b[4] = { 0, sinf(y*h), 0, cosf(y*h) }, c[4] = { 0, 0, sinf(z*h), cosf(z*h) }, t[4], q[4];
   qmul(a, b, t); qmul(t, c, q);
-  void *ent; uint8_t *sk; find(&id, tag, &ent, &sk);
+  void *ent; uint8_t *sk; find(&id, tag, &ent, &sk); meet(ent, sk);
   AcquireSRWLockExclusive(&lock);
   Bone *s = slot(&id, tag, ent, sk); if (s) { memcpy(s->q, q, 16); s->has_q = 1; }
   refresh();
@@ -159,7 +256,7 @@ static int h_rot(const Ent *e, uint32_t tag, float x, float y, float z) {
 static int h_move(const Ent *e, uint32_t tag, float x, float y, float z, float sx, float sy, float sz) {
   Ent id = *e; int r = o_move(e, tag, x, y, z, sx, sy, sz);
   if (!r) return r;
-  void *ent; uint8_t *sk; find(&id, tag, &ent, &sk);
+  void *ent; uint8_t *sk; find(&id, tag, &ent, &sk); meet(ent, sk);
   AcquireSRWLockExclusive(&lock);
   Bone *s = slot(&id, tag, ent, sk); if (s) { s->move[0] = x; s->move[1] = y; s->move[2] = z; s->has_move = 1; }
   refresh();
@@ -255,6 +352,7 @@ static uint64_t h_update(uint8_t *c) {
   ReleaseSRWLockShared(&lock);
   if (ok(sk)) { __try { go = his(c, sk, j); } __except (EXCEPTION_EXECUTE_HANDLER) { go = 0; } }
   if (!go) return o_update(c);
+  look_watch(sk);
   AcquireSRWLockExclusive(&lock);
   __try { tell = describe(c, j, line, sizeof line); } __except (EXCEPTION_EXECUTE_HANDLER) { tell = 0; }
   ReleaseSRWLockExclusive(&lock);
@@ -278,7 +376,8 @@ static const uint8_t B_FILL[12] = {0x41,0x56,0x56,0x57,0x53,0x48,0x83,0xec,0x28,
 static const uint8_t B_PTR[10] = {0x56,0x48,0x83,0xec,0x20,0xe8,0x86,0x8f,0x1c,0xfb};
 static const uint8_t B_SKEL[10] = {0x56,0x48,0x83,0xec,0x20,0x48,0x89,0xce,0xe8,0x43};
 static const uint8_t B_BONE[10] = {0x56,0x57,0x48,0x83,0xec,0x28,0x48,0x85,0xc9,0x74};
-static void unhook(void) { active = 0; for (int i = 5; i >= 0; i--) if (hooks[i]) { hook_remove(hooks[i]); hooks[i] = 0; } }
+static const uint8_t B_POSE[15] = {0x41,0x57,0x41,0x56,0x56,0x57,0x53,0x48,0x83,0xec,0x30,0x48,0x8b,0x41,0x40};
+static void unhook(void) { active = 0; for (int i = 6; i >= 0; i--) if (hooks[i]) { hook_remove(hooks[i]); hooks[i] = 0; } }
 
 __declspec(dllexport) void ViceHookOnLoad(void) {
   if (hooks[0]) return;
@@ -304,7 +403,9 @@ __declspec(dllexport) void ViceHookOnLoad(void) {
     char l[120]; snprintf(l, sizeof l, "BikeRiderCloth: could not hook (%d %d %d %d %d %d), off", hooks[0], hooks[1], hooks[2], hooks[3], hooks[4], hooks[5]);
     unhook(); say(l); return;
   }
-  say("BikeRiderCloth 0.3: on, his clothes follow him");
+  if (!memcmp(game + 0x48ab3f0, B_POSE, 15)) hooks[6] = hook_install(self, game + 0x48ab3f0, h_pose, (void **)&o_pose, B_POSE, 15);
+  if (!hooks[6]) say("BikeRiderCloth: could not hook his bones, his watch will come off his wrist");
+  say("BikeRiderCloth 0.4: on, his clothes and watch follow him");
 }
 BOOL WINAPI DllMain(HINSTANCE m, DWORD why, LPVOID r) {
   if (why == DLL_PROCESS_ATTACH) { self = m; DisableThreadLibraryCalls(m); }

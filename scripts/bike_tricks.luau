@@ -1,4 +1,4 @@
--- BikeLifeVice 1.1.1 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
+-- BikeLifeVice 1.1.2 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
 -- Copyright (c) 2026 DatSavageCactus. All rights reserved. No edits or re-uploads without permission: see LICENSE.
 -- Slow wheelies you balance yourself, plus stoppies, on chosen bikes only.
 --
@@ -33,7 +33,9 @@ local START_SPEED = 0.8 -- how fast you must be rolling, m/s
 local STICK_START = 0.25 -- how far back the stick must be for a raised front to count, 0 to 1
 
 local DEBUG_LOG = false -- writes angles to vise.log four times a second during tricks
-local STAY_ON_BIKE = true -- can't be knocked off while a trick is running
+local STAY_ON_BIKE = true -- bumps can't knock you off while a trick is running. A real crash still does
+local CRASH_OUT = true -- false = crashing in a trick leaves you on the bike
+local CRASH_HIT = 4.0 -- how much speed a hit has to take off at once to throw you, m/s (4 is about 9 mph)
 
 type Style = {
     label: string,
@@ -43,12 +45,15 @@ type Style = {
     lift: number, -- how fast the front comes up, degrees per second
     assist: number, -- how firmly the angle is held (higher = steadier)
     stoppie: number, -- stoppie angle in degrees, 0 = this style can't
+    pedals: boolean?, -- a bicycle: you pedal it (A or right trigger) and it has no engine
 }
 
 local STYLES: { [string]: Style } = {
     dirt = { label = "Dirt", balance = 50, max = 70, over = 80, lift = 95, assist = 7, stoppie = 0 },
     sport = { label = "Sport", balance = 38, max = 57, over = 68, lift = 70, assist = 6, stoppie = 35 },
     street = { label = "Street", balance = 30, max = 47, over = 58, lift = 50, assist = 5, stoppie = 0 },
+    bmx = { label = "BMX", balance = 45, max = 66, over = 77, lift = 90, assist = 7, stoppie = 0, pedals = true },
+    cruiser = { label = "Cruiser", balance = 36, max = 54, over = 65, lift = 65, assist = 6, stoppie = 0, pedals = true },
 }
 
 -- Only these bikes do tricks. Add a line to add a bike: model name = style.
@@ -62,6 +67,14 @@ local BIKES: { [string]: string } = {
     lectro = "sport",
     fcr = "street",
     esskey = "street",
+    aphid = "street",
+    bmx = "bmx",
+    crusher = "bmx",
+    scorcher = "bmx",
+    erode = "bmx",
+    cruiser = "cruiser",
+    lombike = "cruiser",
+    tribike = "cruiser",
 }
 
 ------------------------------------------------------------------------------
@@ -95,6 +108,9 @@ local sense_time = 0.0 -- how long a wheelie or stoppie has been sensed
 local down_time = 0.0 -- how long both wheels have been back on the ground
 local air_time = 0.0
 local protect_left = 0.0
+local lately: { { t: number, v: number } } = {} -- road speed over the last moment, for spotting a crash
+local legs = 0.0 -- how hard you are pedalling, 0 to 1
+local over_time = 0.0 -- how long the bike has been on its side or its roof
 local failed: { [string]: boolean } = {}
 local prev: { p: number, r: number, y: number }? = nil
 local rate_p, rate_r, rate_y = 0.0, 0.0, 0.0
@@ -215,8 +231,43 @@ local function finish()
     target_rate, stuck_time, sense_time, down_time, air_time = 0.0, 0.0, 0.0, 0.0, 0.0
 end
 
+-- Has it hit something, or gone down? The mod keeps you from being knocked off in a trick, so it
+-- has to see a crash for itself. Brakes and a dragging tail take nowhere near this much off at once.
+local function crashed(now: number, dt: number, tip: number, side: number, touching: boolean): string?
+    for _, s in lately do
+        s.t += dt
+    end
+    while #lately > 0 and lately[1].t > 0.15 do
+        table.remove(lately, 1)
+    end
+    local best = now
+    for _, s in lately do
+        best = math.max(best, s.v)
+    end
+    table.insert(lately, { t = 0, v = now })
+    local lost = best - now
+    if lost > CRASH_HIT and lost > best * 0.3 then
+        return string.format("hit something, %.1f to %.1f m/s", best, now)
+    end
+    local down = touching and (math.abs(side) > math.rad(68) or math.abs(tip) > math.rad(110))
+    over_time = if down then over_time + dt else 0.0
+    if over_time > 0.25 then
+        return string.format("went down, up %.0f over %.0f", math.deg(tip), math.deg(side))
+    end
+    return nil
+end
+
+-- Tapping or holding A pedals, and so does the right trigger. It fades between taps.
+local function pedalling(gas: number, dt: number): number
+    local ok, down = pcall(vise.input.pad_is_down, "A")
+    local push = math.max(gas, if ok and down then 1 else 0)
+    legs = approach(legs, push, (if push > legs then 6 else 1.6) * dt)
+    return legs
+end
+
 local function forget_bike()
     finish()
+    legs = 0.0
     protect(nil)
     bike, entry, prev = nil, nil, nil
 end
@@ -283,9 +334,33 @@ local function ride(raw_dt: number)
     prev = { p = pitch, r = roll, y = yaw }
 
     local gas = vise.input.pad_axis("RT")
+    if style.pedals then
+        gas = pedalling(gas, dt)
+    end
     local brake = vise.input.pad_axis("LT")
     local steer = vise.input.pad_axis("LX") -- right is positive
     local lean = -vise.input.pad_axis("LY") -- 1 = right back, -1 = right forward
+
+    -- A crash throws you off, in a trick or in the second after one.
+    if CRASH_OUT and mode ~= "loop" and (mode ~= "none" or protected_ped ~= nil) then
+        local ok_c, cx, cy = call("ENTITY::GET_ENTITY_SPEED_VECTOR", "h,b->v3", veh, false)
+        local why = if ok_c then crashed(math.sqrt(cx * cx + cy * cy), raw_dt, pitch, roll, not in_air) else nil
+        if why ~= nil then
+            local text = if trick_time >= 1 then string.format("Crashed  %.1fs", trick_time) else "Crashed"
+            vise.log("bike_tricks: CRASHED, " .. why)
+            finish()
+            protect(nil)
+            call("PED::KNOCK_PED_OFF_VEHICLE", "h->", ped)
+            popup(text, 3)
+            rest_time = 2.0
+            table.clear(lately)
+            over_time = 0.0
+            return
+        end
+    else
+        table.clear(lately)
+        over_time = 0.0
+    end
 
     -- Sense a wheelie or stoppie: one wheel off the ground, tilted, and you leaning into it.
     -- The stick has to agree so that hills, ramps and landings don't set it off.
@@ -382,7 +457,9 @@ local function ride(raw_dt: number)
         if ok_v and release_time == 0 and pitch > math.rad(10) then
             local along = vx * fx + vy * fy
             local side = vx * fy - vy * fx
-            hold_speed += (gas * (2.5 + hold_speed * 0.15) - brake * 4.5) * dt
+            -- Legs run out of push as it gets faster. An engine doesn't, not here.
+            local push = if style.pedals then 2.2 * math.max(0, 1 - hold_speed / 9) else 2.5 + hold_speed * 0.15
+            hold_speed += (gas * push - brake * 4.5) * dt
             hold_speed -= (0.4 + (if dragging then 3 else 0)) * dt -- coasting, or the tail scraping
             hold_speed = clamp(hold_speed, CRAWL, 60)
             local new_along = along + clamp(hold_speed - along, -20 * dt, (6 + 12 * brake) * dt)
@@ -465,4 +542,4 @@ vise.on_unload(function(reason: string)
     end
 end)
 
-vise.log("bike_tricks: BikeLifeVice 1.1.1 ready")
+vise.log("bike_tricks: BikeLifeVice 1.1.2 ready")

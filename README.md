@@ -10,9 +10,11 @@ Pull a wheelie the normal way and BikeLifeVice takes over the balance. There's n
 - **Slow wheelies.** Hold one at walking pace and ride circles on the back wheel.
 - **Leaning turns.** The bike tips into the turn and swings round.
 - **A rider who moves.** He leans, shifts his weight, looks into turns and keeps his hands on the bars.
+- **Real crashes.** Hit something hard in a trick and he comes off.
 - **Foot down.** At walking pace he puts the inside foot on the road.
 - **Seat stand.** Tap the right stick and he stands up on the seat, hands on the bars.
 - **Stoppies** on the sport bikes.
+- **Bicycles.** Tap or hold A, or use the right trigger, to pedal in a wheelie. No seat stand on these.
 - **Small timer** at the top of the screen, with your best time saved.
 - Everything else rides like stock.
 
@@ -23,6 +25,7 @@ Pull a wheelie the normal way and BikeLifeVice takes over the balance. There's n
 | Stick back + throttle | Lifts the front, as in the normal game |
 | Stick back / forward | Leans you back / forward |
 | Right trigger | Tips the bike back and speeds up |
+| A (bicycles) | Pedals, same as the right trigger |
 | Left trigger | Rear brake: tips it forward and slows down |
 | Stick left / right | Leans and steers |
 | Tap right stick (R3) | Stands on the seat. Tap again to sit down |
@@ -37,7 +40,9 @@ On a sport bike, start a stoppie and keep the stick forward to hold it.
 |---|---|
 | Dirt: steepest wheelies, most time to react | Sanchez, Manchez, Enduro, Cliffhanger |
 | Sport: also does stoppies | Double-T, Carbon RS, Lectro |
-| Street: smaller wheelies, falls quickest | FCR 1000, Esskey |
+| Street: smaller wheelies, falls quickest | FCR 1000, Esskey, Aphid |
+| BMX: steep, light and slow | BMX, Crusher, Scorcher, Erode |
+| Cruiser: gentler bicycle wheelies | Cruiser, Lombike, Tribike |
 
 Tuned and tested on the **Sanchez**, the seat stand included. The others are set up but haven't had proper testing yet.
 
@@ -55,7 +60,7 @@ VISE and ViceHook can clash. This was tested with VISE's overlay switched off: `
 ## Install
 
 1. Close the game and back up your saves.
-2. Get `BikeLifeVice-v1.1.1.zip` from [Releases](../../releases).
+2. Get `BikeLifeVice-v1.1.2.zip` from [Releases](../../releases).
 3. Extract it into the folder that holds `vodka.exe`, so its `scripts` and `mods` folders merge with yours.
 4. Put `ViceLua.asi` from the ViceHook release in `mods`, if it isn't there already.
 5. Start the game and get on a Sanchez. "Wheelie mod on" shows at the top of the screen.
@@ -65,7 +70,7 @@ VISE and ViceHook can clash. This was tested with VISE's overlay switched off: `
 | `scripts\bike_tricks.luau` | The bike: balance, steering, timer |
 | `mods\scripts\bike_rider\` | The rider's movement |
 | `mods\BikeRiderFast.asi` | Keeps the rider's movement from lagging the game |
-| `mods\BikeRiderCloth.asi` | Makes his clothes follow him when the mod moves him |
+| `mods\BikeRiderCloth.asi` | Makes his clothes and watch follow him when the mod moves him |
 
 To remove the mod, take those files out.
 
@@ -87,6 +92,8 @@ At the top of `bike_tricks.luau`:
 | `TURN` | `1.0` | Higher turns sharper |
 | `LOOP_OUT` | `true` | `false` means you can't go over backwards |
 | `SHOW_POPUP` | `true` | The timer |
+| `CRASH_OUT` | `true` | `false` keeps you on the bike when you crash in a trick |
+| `CRASH_HIT` | `4.0` | How hard a hit has to be to throw you, in m/s of speed lost |
 
 At the top of `bike_rider\main.lua`:
 
@@ -102,7 +109,8 @@ At the top of `bike_rider\main.lua`:
 - **No "Wheelie mod on":** check `vise.log` for `bike_tricks`.
 - **Stiff rider:** `ViceLua.asi` is missing or doesn't match your ViceHook version. Check `ViceHook.log`.
 - **Lag in wheelies:** make sure `BikeRiderFast.asi` is in `mods`. `ViceHook.log` should say `BikeRiderFast: on`.
-- **Crashes with the seat stand:** take `BikeRiderCloth.asi` out of `mods`. Everything else works without it.
+- **Watch off his wrist:** ride normally for a few seconds first. That's when the mod learns how the watch sits.
+- **Game crashes with the seat stand:** take `BikeRiderCloth.asi` out of `mods`. Everything else works without it.
 
 ## Credits
 
