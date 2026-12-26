@@ -539,16 +539,22 @@ local OPACITY_ROW: Row = { label = "Menu opacity", help = "Lower lets the game s
     bar = function() return (look.opacity - LEAST_OPACITY) / (100 - LEAST_OPACITY) end,
     turn = function(way) look.opacity = math.clamp(look.opacity + way * 5, LEAST_OPACITY, 100) end }
 
--- kit: VISE's UI kit. bests, bike: the rows of those pages. more: rows for the top of the menu settings.
-function Menu.setup(kit: any, bests: { Row }, bike: { Row }, more: { Row })
+-- kit: VISE's UI kit. bests, bike: the rows of those pages. more: rows for the top of the menu settings. tricks: name, buttons, how it works.
+function Menu.setup(kit: any, bests: { Row }, bike: { Row }, more: { Row }, tricks: { { string } })
     ui, d = kit, kit.draw
     pages.main = { title = "Main menu", rows = {
         { label = "Best stats", help = "Your all-time bests on every bike.", go = "bests" },
         { label = "Bike settings", help = "Change how this bike rides.", go = "bike" },
+        { label = "Trick list", help = "Every trick and its buttons.", go = "tricks" },
         { label = "Menu settings", help = "Themes, colors and what shows on screen.", go = "settings" },
     } }
     pages.bests = { title = "Best stats", up = "main", rows = bests }
     pages.bike = { title = "Bike settings", up = "main", rows = bike }
+    local list: { Row } = {}
+    for i, t in tricks do
+        list[i] = { label = t[1], value = function() return t[2] end, help = t[3] }
+    end
+    pages.tricks = { title = "Trick list", up = "main", rows = list }
     local settings = table.clone(more)
     for _, r in {
         { label = "Themes", help = "Festive, color sets, your own colors and the selector bar.", go = "themes" },
@@ -846,6 +852,29 @@ local function draw(dt: number)
         confetti_fall(fall, h / U)
     end
     d.clip(nil)
+end
+
+-- The small box in the upper right that says which key opens the menu, in the menu's colors. a: how solid it is.
+function Menu.hint(key: string, a: number)
+    local size, tall = 24, 52
+    local TAIL = "for the Bike Life Vice menu"
+    local first, last = d.measure("Press", size, "bold"), d.measure(TAIL, size, "bold")
+    local cap = math.max(36, d.measure(key, size, "bold") + 20)
+    local w = 20 + first + 10 + cap + 10 + last + 16
+    local x, y = ui.anchor("top_right", w, tall)
+    local theme = if look.festive then HOLIDAY_LOOKS[by_date() or ""] else nil
+    local words = if theme then WHITE else shown[TEXT]
+    d.clip(nil)
+    d.set_alpha(a)
+    d.rect(x, y, w, tall, with(if theme then HOLIDAY_BACK else shown[BACK], 0.85))
+    d.rect(x, y, 5, tall, if theme then theme.lines else shown[LINES])
+    local at = x + 20
+    d.text("Press", at, y + 13, { size = size, face = "bold", color = words })
+    at += first + 10
+    d.round_rect(at, y + 9, cap, tall - 18, 6, if theme then theme.select else shown[SELECTOR])
+    d.text(key, at + cap / 2, y + 13, { size = size, face = "bold", align = "center", color = words })
+    d.text(TAIL, at + cap + 10, y + 13, { size = size, face = "bold", color = words })
+    d.set_alpha(1)
 end
 
 function Menu.draw(dt: number)

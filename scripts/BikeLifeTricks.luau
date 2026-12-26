@@ -130,6 +130,8 @@ local game_steer = 0.0 -- correction for the steering the game adds by itself
 local loop_time, loop_x, loop_y = 0.0, 0.0, 0.0
 local rest_time = 0.0 -- no new wheelie until this runs out
 local popup_text, popup_left = "", 0.0
+local menu_hint = 0.0 -- how much longer the upper right says which key opens the menu
+local HINT_TIME = 4.0
 local trick_time, trick_dist = 0.0, 0.0
 local release_time = 0.0 -- how long the front (or rear) has been coming down
 local log_wait = 0.0
@@ -1177,7 +1179,7 @@ local function ride(raw_dt: number)
             end
             engine.t = 0.0
             four.on = entry.style.quad == true
-            popup("Wheelie mod on", 2)
+            menu_hint = HINT_TIME
         end
     end
     if entry == nil then
@@ -2019,6 +2021,18 @@ for name, style in BIKES do
     locks[name] = saved_number("lock_" .. name, 20, lock_top(STYLES[style])) :: any
 end
 
+-- The trick list in the menu. A new trick gets a line here: its name, its buttons, and how it works.
+local TRICK_LIST = {
+    { "Wheelie", "Stick back + RT", "Left stick back and gas. Balance it with the left stick, the gas and the rear brake (LT)." },
+    { "Stoppie", "Stick forward + LT", "Left stick forward and a light brake while rolling. Not on the Boomazoom." },
+    { "Bunny hop", HOP_BUTTON, "In a wheelie or stoppie, or just after one. Lean to pick the wheel it lands on. Not on bicycles or the Boomazoom." },
+    { "Hand drag", TRICK_BUTTON .. " + right stick down", "In a wheelie: one hand down to the road. The same again puts the other one down too." },
+    { "Two hand drag", "Hand drag, then again", TRICK_BUTTON .. " + right stick down a second time. No gas with no hands on the bars. Once more ends it." },
+    { "No-hander", TRICK_BUTTON .. " + right stick up", "In a sitting wheelie: both hands off the bars. No gas meanwhile. The same again ends it." },
+    { "Seat stand", "Click right stick", "One click in a wheelie to stand on the seat, one more to sit down. Not on bicycles or the Aphid." },
+    { "Stand while riding", "Click right stick x3", "Three quick clicks with both wheels down, two to sit down. No gas meanwhile. Not on bicycles or the Aphid." },
+}
+
 -- One line of the menu for a setting each bike has its own of.
 local function bike_row(label: string, help: string, unit: string, step: number, kept: { [string]: number }, scale: number, usual: (Style) -> number, range: (Style) -> (number, number)): Row
     return {
@@ -2104,10 +2118,10 @@ if ui ~= nil then
             best_row("Wheelie time", "The longest time on one wheel.", function() return string.format("%.1fs", ever.time) end),
             best_row("Combo", "The best score.", function() return dotted(ever.combo) end),
         }, bike_rows, { {
-            label = "Show Distance/Score Counter", help = "Counter, combo and wheelie messages. Same for all bikes.",
+            label = "Show Distance/Score Counter", help = "Counter, combo and all messages. Same for all bikes.",
             value = function() return if screen.on then "On" else "Off" end,
             turn = function() screen.on = not screen.on end,
-        } })
+        } }, TRICK_LIST)
     else
         vise.log("BikeLifeTricks: no menu, lib/bikelifevice_menu.luau did not load: " .. tostring(m))
     end
@@ -2178,6 +2192,7 @@ local function menu_keys(dt: number)
         menu_open = not menu_open
         table.clear(keys)
         if menu_open then
+            menu_hint = 0.0 -- found it
             for _, name in { "UP", "DOWN", "LEFT", "RIGHT" } do
                 key(name, 0, false)
             end
@@ -2223,6 +2238,8 @@ if menu ~= nil then
     ui.hud(function(dt: number)
         if menu_open then
             menu.draw(dt)
+        elseif menu_hint > 0 and screen.on then
+            menu.hint(MENU_KEY, clamp(math.min(menu_hint, HINT_TIME - menu_hint) / 0.3, 0, 1))
         end
     end)
 end
@@ -2343,8 +2360,9 @@ vise.on_tick(function(raw_dt: number)
     ride(raw_dt)
     trick_controls(raw_dt)
     count_tricks(raw_dt)
-    if ui ~= nil and (popup_left > 0 or screen.left > 0 or menu_open) then
+    if ui ~= nil and (popup_left > 0 or screen.left > 0 or menu_open or menu_hint > 0) then
         popup_left -= raw_dt
+        menu_hint = math.max(0, menu_hint - raw_dt)
         ui.tick(raw_dt)
     end
 end)

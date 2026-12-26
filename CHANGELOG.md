@@ -8,6 +8,8 @@
 - Standing on flat ground: the rider stands looser and keeps moving a little to stay balanced. In a turn both arms and some weight go into it, and the bike turns much less while nobody holds the bars.
 - No-hander: hold RB and push the right stick up in a sitting wheelie. The rider takes both hands off the bars and holds both arms out. The same push puts them back. No throttle meanwhile.
 - SFB 1000: a tail tidy too. Fit the "Race Plate Position" in the mod shop and the plate and blinkers tuck up under the tail.
+- F1 menu: a trick list with the buttons of every trick.
+- Getting on a bike shows which key opens the menu, in the upper right, instead of "Wheelie mod on".
 
 ## 1.3.0
 

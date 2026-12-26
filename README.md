@@ -21,7 +21,7 @@ Pull a wheelie the normal way. There's no button to hold. Then drag a hand or tw
 - **Street Blazer.** The quad does all the tricks.
 - **Plates** for seven bikes, moved or tucked away. See [Plates](#plates).
 - **Counter and score** at the top of the screen: time, distance and a combo score for linked tricks. Your bests are saved for each bike.
-- **Menu** on F1 with best stats, settings for each bike, color themes, and Christmas and New Year's looks.
+- **Menu** on F1 with best stats, a trick list, settings for each bike, color themes, and Christmas and New Year's looks.
 - Outside of tricks, the bikes ride like stock.
 
 ## Controls (controller)
@@ -98,7 +98,7 @@ VISE and ViceHook can clash. This was tested with VISE's overlay switched off: `
 3. Get `BikeLifeVice-v1.3.0.zip` from [Releases](../../releases).
 4. Extract it into the folder that holds `vodka.exe`, so its `scripts` and `mods` folders merge with yours. Updating? Let it replace the old files.
 5. Put `ViceHook.dll` and `ViceLua.asi` from the ViceHook zip's `bin` folder in `mods`, if they aren't there already.
-6. Start the game and get on a Sanchez. "Wheelie mod on" shows at the top of the screen.
+6. Start the game and get on a Sanchez. The upper right shows which key opens the menu.
 
 | File | What it's for |
 |---|---|
@@ -157,7 +157,7 @@ At the top of `BikeLifeVice\rider.lua`:
 
 ## Troubleshooting
 
-- **No "Wheelie mod on":** check `vise.log` for `BikeLifeTricks`.
+- **No message when you get on a bike:** check `vise.log` for `BikeLifeTricks`.
 - **Stiff rider:** `ViceLua.asi` is missing or doesn't match your ViceHook version. Check `ViceHook.log`.
 - **Lag in wheelies:** make sure `BikeLifeVice.asi` is in `mods` and none of the older plugins are. `ViceHook.log` should say `BikeRiderFast: on`.
 - **Watch off the rider's wrist:** ride normally for a few seconds. The mod learns how the watch sits once for each outfit, then remembers it.
