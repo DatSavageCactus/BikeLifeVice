@@ -1,4 +1,4 @@
--- BikeLifeVice 1.2.0 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
+-- BikeLifeVice 1.3.0 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
 -- Copyright (c) 2026 DatSavageCactus. All rights reserved. No edits or re-uploads without permission: see LICENSE.
 -- Slow wheelies you balance yourself, plus stoppies, on chosen bikes only.
 --
@@ -32,7 +32,8 @@ local TRICK_BUTTON = "RB" -- hold this and push the right stick for a trick: "B"
 local HELP = 0.25 -- 0 = twitchy, 1 = lazy. Lower falls faster and needs quicker hands
 local TURN = 1.0 -- how hard it turns on one wheel. 1.5 = sharper, 0.5 = lazier
 local LOOP_OUT = true -- false = the bike stops at its limit and never goes over
-local SHOW_POPUP = true -- small time readout at the top of the screen
+local COMBO_TIME = 2.0 -- how long after a trick the next one still counts for the combo, seconds
+local COMBO_RESET = 1.0 -- how long back in a plain wheelie before the combo's multiplier is 1 again, seconds
 local CRAWL = 0.9 -- slowest a wheelie can go, m/s (0.9 is about 2 mph)
 local START_SPEED = 0.8 -- how fast you must be rolling, m/s
 
@@ -55,6 +56,8 @@ type Style = {
     scrape: boolean?, -- room to play on the tail: it tips slower up there and takes longer to loop
     pedals: boolean?, -- a bicycle: you pedal it (A or right trigger) and it has no engine
     basic: boolean?, -- basic wheelies only: three wheels, so it stays level, and the game never lifts its front, so the mod does
+    quad: boolean?, -- four wheels: the two on the road hold it level sideways, so it steers without leaning and doesn't tip over
+    hop: number?, -- how high it hops unless the menu says otherwise, cm
     no_stand: boolean?, -- he doesn't stand on the seat of this one
 }
 
@@ -66,12 +69,14 @@ local STYLES: { [string]: Style } = {
     street = { label = "Street", balance = 30, max = 47, over = 58, lift = 50, assist = 5, stoppie = 0 },
     bmx = { label = "BMX", balance = 45, max = 66, over = 77, lift = 90, assist = 7, stoppie = 35, pedals = true },
     tall = { label = "Bicycle", balance = 50, max = 72, over = 83, lift = 90, assist = 7, stoppie = 35, pedals = true },
-    -- Where the tail gets to the road, seen when they went over backwards.
+    -- Where the tail gets to the road: seen in test 40, when they went over backwards.
     aphid = { label = "Dirt", balance = 62, max = 85, over = 95, tail = 82, lift = 80, assist = 7, stoppie = 35, no_stand = true },
     esskey = { label = "Street", balance = 55, max = 77, over = 88, tail = 75, lift = 70, assist = 6, stoppie = 35 },
     high = { label = "Sport", balance = 57, max = 81, over = 92, tail = 80, lift = 80, assist = 6, stoppie = 35 },
     scooter = { label = "Scooter", balance = 42, max = 60, over = 71, lift = 65, assist = 6, stoppie = 35 },
     boomazoom = { label = "Boomazoom", balance = 44, max = 52, over = 63, lift = 40, assist = 6, stoppie = 0, basic = true },
+    -- Guesses, to be tuned in the game: where it balances with the rider on it, and where the rack behind the seat gets to the road.
+    quad = { label = "Quad", balance = 52, max = 76, over = 88, tail = 74, lift = 75, assist = 6, stoppie = 35, quad = true, hop = 6 },
     cruiser = { label = "Cruiser", balance = 36, max = 54, over = 65, lift = 65, assist = 6, stoppie = 35, pedals = true },
 }
 
@@ -98,6 +103,7 @@ local BIKES: { [string]: string } = {
     erode = "bmx",
     cruiser = "tall",
     lombike = "cruiser",
+    blazer4 = "quad", -- the Nagasaki Street Blazer, the only quad
 }
 
 ------------------------------------------------------------------------------
@@ -124,7 +130,7 @@ local game_steer = 0.0 -- correction for the steering the game adds by itself
 local loop_time, loop_x, loop_y = 0.0, 0.0, 0.0
 local rest_time = 0.0 -- no new wheelie until this runs out
 local popup_text, popup_left = "", 0.0
-local trick_time, trick_dist, best_time = 0.0, 0.0, 0.0
+local trick_time, trick_dist = 0.0, 0.0
 local release_time = 0.0 -- how long the front (or rear) has been coming down
 local log_wait = 0.0
 local protected_ped: string? = nil
@@ -147,6 +153,11 @@ local thrown = 0
 -- and the wheel comes up, so that angle is as far as it goes: the scrape point, set in the menu for each bike.
 local wheel_bone: number? = nil
 local wheel = { y = -0.66, z = -0.22 } -- the back axle, from the bike's middle: along it and up
+-- What only a quad needs. y, z: its front axle, measured like the back one. high, sat, up: that axle's height, as wheel_* below are
+-- the back one's. side: how far the road tilts sideways. turn: how sharp it turns at speed, m/s of turning (guess). hop_turn: in the air.
+-- usual, most: its stoppie angles, degrees (guesses: the front rack gets to the road early).
+local four = { on = false, y = 0.75, z = -0.22, high = nil :: number?, sat = nil :: number?, up = nil :: number?, bones = nil :: { number }?, side = 0.0, half = 0.0,
+    asked = 0.0, thrown = 0.0, seen = 0.0, told = false, stuck = false, turn = 7, usual = 38, most = 50 }
 local wheel_high, wheel_sat: number? = nil, nil -- how high the axle is now, and with the wheel on the road
 local wheel_up: number? = nil -- how far the wheel is off the road, metres. nil = can't tell
 local wheel_ahead = 0.0 -- how far the bike's middle is ahead of the axle, along the road
@@ -162,7 +173,10 @@ local assists: { [string]: number } = {} -- each bike's wheelie assist. 0 = you 
 local scrapes: { [string]: number } = {} -- each bike's scrape point, degrees. None = the bike's own
 local locks: { [string]: number } = {} -- each bike's lock point, degrees. None = the bike's own balance point
 local menu_open = false
-local leans: { [string]: number } = {} -- each bike's lean strength, 1 = the usual
+-- A and B are the menu's while it is open and until both are let go after it: left = how much longer once they are, held = the same
+-- for what is only off while one of them is down. b = is B down now
+local ab = { left = 0.0, held = 0.0, free = false, b = false, always = {}, more = {} }
+local leans: { [string]: number } = {} -- each bike's lean strength, 1 = how strong it was up to test 15
 local LEAN_USUAL = 0.85
 local STOPPIE_USUAL, STOPPIE_MOST = 45, 60 -- degrees: with full lean and a light brake, and with full brake
 local BITE_FROM, BITE_FULL = 0.03, 0.09 -- how much brake (or throttle in a wheelie) it takes for the lean to bring it up
@@ -175,25 +189,49 @@ local prespin = { spin = 0.0, free = false, launch = 0.0, grip = 0.0, at_tail = 
 local SPIN_PUSH = 5 -- how much speed a wheel at full spin gives the wheelie, m/s
 local brake_wait = false -- a stoppie ended at a standstill: the game would reverse on the brake still held
 local hops: { [string]: number } = {} -- each bike's hop height, cm
-local HOP_USUAL = 20
+local HOP_USUAL = 20 -- a style can have its own: hop
 local hop_was, hop_time, hop_wait, hop_to, hop_goal = false, 0.0, 0.0, "level", 0.0
 local hop_count = 0
 local hop_ours, hop_left_for = false, 0.0 -- this press of B is the mod's, and how much longer it can hop
+local lights = { state = nil :: number?, left = 0.0, told = 0 } -- the headlights as they were before B, and how much longer to hold them
 local hop_from, hop_most, hop_left, hop_cut = 0.0, 0.2, false, false -- where it started, how far up it goes, off the ground yet, keep the game's brake out
 local hop_up, hop_air = 0.0, 0.4 -- how fast it leaves the ground, and how long it stays up
+-- A quad going over onto its other wheels: one smooth turn at a planned height, low over the road but with no wheel on it halfway.
+-- from = the angle it starts at, time = how long the turn takes, sag = how far the springs let the wheels down once they carry nothing,
+-- climb = the speed up or down it was given last, off = clear of the road.
+local glide = { on = false, from = 0.0, time = 0.3, clear = 0.04, sag = 0.0, climb = 0.0, off = false }
 -- How far the lowest wheel hangs below the bike's middle at this angle: a bike standing on one wheel needs more room.
 local function reach(tip: number): number
+    if four.on then
+        return math.max(-wheel.y * math.sin(tip), -four.y * math.sin(tip)) - (wheel.z + four.z) / 2 * math.cos(tip)
+    end
     return math.max(0.66 * math.sin(tip), -0.75 * math.sin(tip)) + 0.22 * math.cos(tip)
+end
+local function glide_angle(time: number): number
+    local part = math.clamp(time / glide.time, 0, 1)
+    return glide.from + (hop_goal - glide.from) * part * part * (3 - 2 * part)
+end
+-- How high the bike's middle is to be over where it was on one wheel, not counting the springs.
+local function glide_height(time: number, tilt: number, speed: number): number
+    local hill = math.atan(tilt)
+    local tip = glide_angle(time) - hill
+    local flat = math.max(0, math.cos(math.clamp(tip * 3, -math.pi / 2, math.pi / 2))) -- near level all four are close: a little more room
+    return tilt * speed * time + reach(tip) - reach(glide.from - hill) + math.min(1, time / 0.1) * (glide.clear + 0.05 * flat * flat)
+        - 0.6 * math.max(0, time - glide.time * 0.7) -- and gently down onto the wheels it is going to
 end
 local wheel_light = false -- up by the tail: the back wheel carries little, so the game's engine and brake leave it alone
 local kicks_told = 0
 local pull_now = 0.0
 local pull = math.rad(10) -- with the throttle away the engine drags the front down: this much more is needed, learned as you ride
 
-local saved_best = vise.storage.get("best_time")
-if type(saved_best) == "number" then
-    best_time = saved_best
-end
+-- What is on the screen: the counter, the combo and the messages. One line of the menu switches all of it on or off.
+local screen = { on = vise.storage.get("on_screen") ~= 0, metric = true, asked = 0.0, left = 0.0, title = "", best = "", score = "" }
+-- The combo: points for as long as the tricks are linked, times how many different ones there are in it. A plain wheelie
+-- after a trick sets that back to 1. total: how far it went in wheelies and stoppies. top: the most it was worth before that.
+local combo = { points = 0.0, mult = 0, quiet = 0.0, time = {} :: { [string]: number }, plain = 0.0, total = 0.0, top = 0.0 }
+local stop = { time = 0.0, dist = 0.0, last = false } -- this stoppie. last: it's the last thing that was done, not a wheelie
+local ever = { dist = 0.0, stoppie = 0.0, total = 0.0, time = 0.0, combo = 0.0 } -- the best on any bike
+local bests: { [string]: { time: number, dist: number, combo: number } } = {} -- of each bike
 
 ------------------------------------------------------------------------------
 -- HELPERS
@@ -235,6 +273,12 @@ local function protect(ped: string?)
     else
         protected_ped = nil
     end
+end
+
+-- Comes off. The game may not do this on a quad: the log says so once, then it's the game's own crash that counts.
+local function throw_off(ped: string)
+    call("PED::KNOCK_PED_OFF_VEHICLE", "h->", ped)
+    four.thrown = if four.on then 0.5 else 0.0
 end
 
 -- The bike's attitude as a rider sees it, from the game's yaw / pitch / roll:
@@ -304,6 +348,33 @@ end
 
 -- Which way the bike really points. The game's own angles stick at exactly 90 for a few degrees either side of straight up.
 local AT = "ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS"
+-- The middle of an axle of a quad, from its two wheels. first: 1 = back, 3 = front
+local function axle_middle(veh: string, first: number): (boolean, number, number, number)
+    local bones = four.bones
+    if bones == nil then
+        bones = {}
+        for i, name in { 0x6512E1D6, 0x638BE088, 0xC5632281, 0x07F7A965 } do -- wheel_lr, wheel_rr, wheel_lf, wheel_rf
+            local ok, b = call("ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME", "h,u32->i32", veh, name)
+            bones[i] = if ok and type(b) == "number" then b else -1
+        end
+        four.bones = bones
+        if math.min(bones[1], bones[2], bones[3], bones[4]) < 0 then
+            vise.log("bike_tricks: the quad's wheels were not all found, using usual sizes")
+        end
+    end
+    if bones[first] < 0 or bones[first + 1] < 0 then
+        return false, 0, 0, 0
+    end
+    local a, ax, ay, az = call("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE", "h,i32->v3", veh, bones[first])
+    local b, bx, by, bz = call("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE", "h,i32->v3", veh, bones[first + 1])
+    if not (a and b) then
+        return false, 0, 0, 0
+    end
+    if first == 1 then
+        four.half = math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2 + (az - bz) ^ 2) / 2
+    end
+    return true, (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2
+end
 local function true_attitude(veh: string): (boolean, number, number, number)
     local a, ox, oy, oz = call(AT, "h,v3->v3", veh, 0.0, 0.0, 0.0)
     local b, rx, ry, rz = call(AT, "h,v3->v3", veh, 10.0, 0.0, 0.0)
@@ -329,7 +400,12 @@ local function true_attitude(veh: string): (boolean, number, number, number)
             wheel_bone = if ok_b and type(bone) == "number" then bone else -1
         end
         if wheel_bone ~= nil and wheel_bone >= 0 then
-            local ok_p, px, py, pz = call("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE", "h,i32->v3", veh, wheel_bone)
+            local ok_p, px, py, pz
+            if four.on then
+                ok_p, px, py, pz = axle_middle(veh, 1)
+            else
+                ok_p, px, py, pz = call("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE", "h,i32->v3", veh, wheel_bone)
+            end
             if ok_p then
                 local dx, dy, dz = px - ox, py - oy, pz - oz
                 local along = dx * fx + dy * fy + dz * fz
@@ -358,16 +434,66 @@ local function true_attitude(veh: string): (boolean, number, number, number)
         if high > 0.05 and high < 3 then
             wheel_high = high
         end
+        four.high = nil
+        if four.on then
+            local front = four.y * fz + four.z * uz
+            local ok_f, px, py, pz = axle_middle(veh, 3)
+            if ok_f then
+                local dx, dy, dz = px - ox, py - oy, pz - oz
+                local along = dx * fx + dy * fy + dz * fz
+                if along > 0.35 and along < 1.3 then
+                    front = dz
+                    four.y += (along - four.y) * 0.1
+                    four.z += (dx * (ry * fz - rz * fy) + dy * (rz * fx - rx * fz) + dz * uz - four.z) * 0.1
+                end
+            end
+            local ahead = four.y * math.cos(tip) - four.z * math.sin(tip)
+            four.high = h + front - ahead * slope
+        end
     end
     return true, tip, math.asin(clamp(-rz, -1, 1)), math.atan2(ry, rx)
 end
 
 -- Small readout, drawn with VISE's UI kit. It never takes the controls or the camera.
 local ui: any = nil
-local function draw_popup()
+local WHITE, GREY, ACCENT = { 249, 249, 249, 1 }, { 190, 190, 190, 1 }, { 255, 122, 26, 1 }
+-- Time and distance, the bike's best under it, and the combo. Says how much room it took.
+local function draw_counter(): number
+    local d = ui.draw
+    local lines: { any } = {}
+    if screen.title ~= "" then
+        table.insert(lines, { screen.title, 25, "bold", WHITE })
+    end
+    if screen.best ~= "" then
+        table.insert(lines, { screen.best, 18, nil, GREY })
+    end
+    if screen.score ~= "" then
+        table.insert(lines, { screen.score, 22, "bold", ACCENT })
+    end
+    if #lines == 0 then
+        return 0
+    end
+    local w, h = 0, 14
+    for _, l in lines do
+        w = math.max(w, d.measure(l[1], l[2], l[3]) + 32)
+        h += l[2] + 8
+    end
+    local x, y = ui.anchor("top", w, h)
+    d.set_alpha(math.clamp(screen.left / 0.3, 0, 1))
+    d.round_rect(x, y, w, h, 8, { 0, 0, 0, 0.55 })
+    local at = y + 8
+    for _, l in lines do
+        d.text(l[1], x + w / 2, at, { size = l[2], face = l[3], align = "center", color = l[4] })
+        at += l[2] + 8
+    end
+    d.set_alpha(1)
+    return h + 8
+end
+local function draw_popup(lower: number)
     local size = 25
     local w = ui.draw.measure(popup_text, size, "bold") + 32
     local x, y = ui.anchor("top", w, 42)
+    y += lower
     ui.draw.set_alpha(math.clamp(popup_left / 0.3, 0, 1))
     ui.draw.round_rect(x, y, w, 42, 8, { 0, 0, 0, 0.55 })
     ui.draw.text(popup_text, x + w / 2, y + 8, { size = size, face = "bold", align = "center", color = { 249, 249, 249, 1 } })
@@ -378,8 +504,12 @@ do
     if ok then
         ui = kit
         ui.hud(function()
-            if SHOW_POPUP and popup_left > 0 then
-                draw_popup()
+            if not screen.on then
+                return
+            end
+            local top = if screen.left > 0 then draw_counter() else 0
+            if popup_left > 0 then
+                draw_popup(top)
             end
         end)
     else
@@ -390,13 +520,12 @@ end
 local function popup(text: string, seconds: number)
     popup_text, popup_left = text, seconds
 end
-local notice = 0.0 -- a trick's popup stays this long before the time comes back
 
 ------------------------------------------------------------------------------
 -- TRICK CONTROLS
 -- In a wheelie: hold TRICK_BUTTON and push the right stick to turn a trick on. The camera stays put
 -- while it is held. Let go and the camera is yours again while the trick carries on, until the wheelie ends or
--- the same push turns it off.
+-- the same push turns it off. The hand drag takes one push more: the second puts the other hand down too.
 ------------------------------------------------------------------------------
 local TRICKS: { [string]: string } = { back = "Hand drag", forward = "Trick forward", left = "Trick left", right = "Trick right" }
 -- the game's own controls, by the hash of their names
@@ -416,8 +545,13 @@ local drag_down, drag_low = false, 0.0 -- has his hand been down, and how long t
 -- Standing on the seat (a tap of R3) is bike_rider's too. Followed here, as there is no hand drag while he stands.
 local STAND_BUTTONS = { "RS", "R3" } -- whichever of the two VODKA knows it by
 local standing, stand_held = false, 0.0
+local stand_free = true -- false while he stands, or gets back down, from standing on two wheels
 
 local trick: string? = nil
+local both_hands = false -- the hand drag with the other hand down too
+local loose = 0.0 -- both hands off: 1 = the bike leans but hardly turns with it
+local LOOSE_TURN = 0.2 -- how much of the steering is left then
+local hands_off = 0.0 -- nobody on the throttle: how much longer, as his hands take a moment to get back to the bars
 local b_was, stick_ready = false, false
 local seen_stick, seen_game = 0.0, 0.0 -- for the log: how far the stick went, and how much of it the game saw
 
@@ -427,7 +561,11 @@ local function switch_off(controls: { number })
     end
 end
 
-local function follow_stand(up: number, dt: number)
+local function trick_name(way: string): string
+    return if way == "back" and both_hands then "Two hand drag" else TRICKS[way]
+end
+
+local function stand_button(): boolean
     local held = false
     for i = #STAND_BUTTONS, 1, -1 do
         local ok, s = pcall(vise.input.pad_is_down, STAND_BUTTONS[i])
@@ -437,9 +575,14 @@ local function follow_stand(up: number, dt: number)
             held = true
         end
     end
+    return held
+end
+
+local function follow_stand(up: number, dt: number)
+    local held = stand_button()
     local tapped = not held and stand_held > 0 and stand_held < 0.35
     stand_held = if held then stand_held + dt else 0.0
-    if tapped and entry ~= nil and not entry.style.pedals and not entry.style.no_stand and (standing or (up > 14 and up < 104)) then
+    if tapped and stand_free and entry ~= nil and not entry.style.pedals and not entry.style.no_stand and (standing or (up > 14 and up < 104)) then
         standing = not standing
         if standing and trick == "back" then
             trick = nil
@@ -448,6 +591,87 @@ local function follow_stand(up: number, dt: number)
     if up < 12 then
         standing = false
     end
+end
+
+-- Standing up while just riding along on two wheels: three quick clicks of R3, and two to sit down. bike_rider
+-- (ViceHook) stands him up and goes by the same clicks and numbers. With no hands on the bars there is no throttle.
+-- R3 also looks behind, and the game keeps that: hence three, so that looking back doesn't stand him up.
+local upright = {
+    on = false,
+    taps = 0, -- how many so far
+    since = 0.0, -- how long ago the last one began
+    held = 0.0, -- how long it lasted
+    rest = 0.0, -- just sat down: how much longer a tap too many doesn't count
+    riding = 0.0, -- how long he has been on this bike
+    was = true, -- was it down a frame ago. True after getting on, so a press from before that doesn't count
+    no_gas = 0.0, -- how much longer there is nobody on the throttle: his hands take a moment to get back to the bars
+    tipped = 0.0, flying = 0.0, -- how long it has been up on one wheel, and in the air
+    SHORT = 0.35, GAP = 1.0, -- a tap is shorter than this, and the next begins within this of it
+    STAND = 3, SIT = 2, -- this many taps
+    SETTLE = 3.0, -- not in the first seconds on a bike: bike_rider has to see him sit on it first
+    calm = 0.0, CALM = 0.5, CALM_TIP = math.rad(6), -- not this soon after being up on one wheel this far
+    LEVEL = math.rad(10), TIPPED = math.rad(14), BACK = 1.0,
+}
+
+local function upright_over(why: string)
+    if upright.on then
+        upright.on = false
+        vise.log("bike_tricks: no longer standing: " .. why)
+    end
+    upright.taps = 0
+end
+
+local function stand_or_sit(style: Style, ped: any, tip: number, in_air: boolean, all_wheels: boolean, dt: number)
+    local b = stand_button()
+    local hit = b and not upright.was
+    upright.was = b
+    upright.flying = if in_air then upright.flying + dt else 0.0
+    upright.tipped = if not in_air and not all_wheels and math.abs(tip) > upright.TIPPED then upright.tipped + dt else 0.0
+    upright.riding += dt
+    upright.calm = if not all_wheels and not in_air and math.abs(tip) > upright.CALM_TIP then 0.0 else upright.calm + dt
+    if upright.on or upright.taps > 0 then
+        if upright.on and upright.tipped > 0.2 then
+            upright_over("up on one wheel")
+        elseif upright.on and upright.flying > 0.5 then
+            upright_over("in the air")
+        else
+            local ok_r, falling = call("PED::IS_PED_RAGDOLL", "h->b", ped)
+            local ok_d, dead = call("ENTITY::IS_ENTITY_DEAD", "h->b", ped)
+            if (ok_r and falling == true) or (ok_d and dead == true) then
+                upright_over("he's falling")
+                upright.calm, upright.was = 0.0, true
+                hit = false
+            end
+        end
+    end
+
+    upright.rest = math.max(0, upright.rest - dt)
+    if upright.taps > 0 then
+        upright.since += dt
+        if b and not hit then
+            upright.held += dt
+        end
+        if upright.held >= upright.SHORT or upright.since > upright.GAP then
+            upright.taps = 0 -- held, or too long ago
+        end
+    end
+    if not upright.on and upright.calm < upright.CALM then
+        upright.taps = 0
+    elseif hit and not style.pedals and not style.basic and not style.no_stand and upright.riding > upright.SETTLE and upright.rest <= 0 then
+        upright.taps, upright.since, upright.held = upright.taps + 1, 0.0, 0.0
+        if upright.taps < (if upright.on then upright.SIT else upright.STAND) then
+            -- more to come
+        elseif not upright.on and not (math.abs(tip) < upright.LEVEL and all_wheels and not in_air) then
+            upright.taps = upright.STAND - 1 -- over a bump: the next one will do
+        else
+            upright.on, upright.taps = not upright.on, 0
+            upright.rest = if upright.on then 0.0 else upright.GAP
+            popup(if upright.on then "Standing" else "Sitting down", 1.5)
+            vise.log("bike_tricks: " .. (if upright.on then "standing up" else "sitting down") .. " while riding")
+        end
+    end
+    upright.no_gas = if upright.on then upright.BACK else math.max(0, upright.no_gas - dt)
+    stand_free = upright.no_gas <= 0
 end
 
 local function trick_controls(dt: number)
@@ -496,22 +720,22 @@ local function trick_controls(dt: number)
             end
         end
         seen_stick = math.max(seen_stick, far)
-        if far > 0.65 and stick_ready then
+        if far > 0.65 and stick_ready and upright.no_gas <= 0 then -- not while he is still getting back down
             stick_ready = false -- one push, one trick
             local way = if math.abs(y) >= math.abs(x) then (if y < 0 then "back" else "forward") else (if x < 0 then "left" else "right")
-            if trick == way then
+            if trick == "back" and way == "back" and not both_hands then
+                both_hands = true
+                popup(trick_name(way) .. " on", 1.5)
+            elseif trick == way then
+                popup(trick_name(way) .. " off", 1.5)
                 trick = nil
-                popup(TRICKS[way] .. " off", 1.5)
-                notice = 1.2
-            elseif way == "back" and standing then
+            elseif way == "back" and (standing or upright.on) then
                 popup("Sit down to drag a hand", 1.5)
-                notice = 1.2
             else
-                trick = way
+                trick, both_hands = way, false
                 popup(TRICKS[way] .. " on", 1.5)
-                notice = 1.2
             end
-            vise.log("bike_tricks: stick " .. way .. ", trick now " .. tostring(trick))
+            vise.log("bike_tricks: stick " .. way .. ", trick now " .. tostring(trick) .. (if trick ~= nil and both_hands then ", both hands" else ""))
         end
     elseif b_was then
         vise.log(string.format("bike_tricks: button let go, stick went %.2f, the game's camera saw %.2f, trick %s", seen_stick, seen_game, tostring(trick)))
@@ -520,8 +744,49 @@ local function trick_controls(dt: number)
 end
 
 -- B hops in a wheelie or stoppie and just after one. The rest of the time it is the game's: headlights and ducking.
-local HOP_USE = { 0xF1301666, 0x5B3690F2 }
-local function hop_pressed(style: Style): boolean
+local HOP_USE = { 0xF1301666, 0x5B3690F2, 0x514CDF47 } -- the last is on B when riding, the game has no name for it
+
+-- Switching B off for the game isn't always enough: the headlights could still change. So they are put back as they were
+-- before a press that was the mod's, until a moment after B is let go.
+local function keep_lights(b: boolean, dt: number)
+    if hop_ours then
+        lights.left = 0.5
+    elseif b or (lights.left <= 0 and hop_left_for <= 0) then
+        lights.state, lights.left = nil, 0.0 -- this press is the game's, or B can't hop
+        return
+    else
+        lights.left = math.max(0, lights.left - dt)
+    end
+    local ok, state = call("VEHICLE::_GET_HEADLIGHT_STATE", "h->i32", bike)
+    if not ok or type(state) ~= "number" then
+        return
+    end
+    if lights.left <= 0 then
+        lights.state = state
+    elseif lights.state ~= nil and state ~= lights.state and lights.state >= 0 and lights.state <= 3 then
+        call("VEHICLE::_SET_HEADLIGHT_STATE_OF_VEHICLE", "h,i32,i32,i32->", bike, lights.state, 0, 0)
+        lights.told += 1
+        if lights.told <= 20 then
+            vise.log(string.format("bike_tricks: B changed the headlights from %d to %d, put back", lights.state, state))
+        end
+    end
+end
+
+-- No hops while he drags a hand or two or stands, nor for the moment he needs to get back on the bike after that.
+-- B is still kept from the game in a wheelie then, so the headlights stay as they are.
+local hop_rest = 0.0
+local HOP_REST = 0.5
+local function hop_pressed(style: Style, dt: number): boolean
+    if trick ~= nil or standing or not stand_free or hands_off > 0 then
+        hop_rest = HOP_REST
+    else
+        hop_rest = math.max(0, hop_rest - dt)
+    end
+    if ab.left > 0 then
+        hop_was, hop_ours = ab.b, ab.b -- pressed in the menu: no hop, and no headlights either
+        keep_lights(ab.b, dt)
+        return false
+    end
     if style.pedals or style.basic then
         return false
     end
@@ -533,7 +798,8 @@ local function hop_pressed(style: Style): boolean
     local hit = now and not hop_was
     hop_was = now
     hop_ours = now and (hop_ours or (hit and hop_left_for > 0))
-    return hit and hop_left_for > 0
+    keep_lights(now, dt)
+    return hit and hop_left_for > 0 and hop_rest <= 0
 end
 
 local function pull_clutch(gas: number, brake: number)
@@ -563,24 +829,118 @@ local function light_wheel(on: boolean)
     end
 end
 
+local function best_of(name: string): { time: number, dist: number, combo: number }
+    local b = bests[name]
+    if b == nil then
+        local function saved(what: string): number
+            local v = vise.storage.get(what .. "_" .. name)
+            return if type(v) == "number" and v == v and v > 0 then v else 0
+        end
+        b = { time = saved("best_time"), dist = saved("best_dist"), combo = saved("best_combo") }
+        bests[name] = b
+    end
+    return b
+end
+
+-- As the game shows distances: metric or not is one of its own settings.
+local function far(m: number): string
+    if screen.metric then
+        return if m < 1000 then string.format("%.0f m", m) else string.format("%.2f km", m / 1000)
+    end
+    local miles = m / 1609.344
+    return if miles < 0.1 then string.format("%.0f ft", m * 3.28084) else string.format("%.2f mi", miles)
+end
+
+local function dotted(n: number): string -- 12,345
+    local text = string.format("%.0f", math.floor(n))
+    while true do
+        local more, found = string.gsub(text, "^(%d+)(%d%d%d)", "%1,%2")
+        if found == 0 then
+            return text
+        end
+        text = more
+    end
+end
+
+-- The best on any bike. Says if it is a new one.
+local function keep_ever(what: string, v: number): boolean
+    if v <= (ever :: any)[what] then
+        return false
+    end
+    (ever :: any)[what] = v
+    vise.storage.set("ever_" .. what, v)
+    if what == "dist" or what == "stoppie" then
+        keep_ever("total", v)
+    end
+    return true
+end
+
+-- A wheelie is over: what it was stays on the screen for a moment, and the bike's best is kept.
+local function keep_best()
+    if entry == nil then
+        return
+    end
+    local b = best_of(entry.name)
+    local longer, further = trick_time > b.time, trick_dist > b.dist
+    if longer then
+        b.time = trick_time
+        vise.storage.set("best_time_" .. entry.name, b.time)
+    end
+    if further then
+        b.dist = trick_dist
+        vise.storage.set("best_dist_" .. entry.name, b.dist)
+    end
+    keep_ever("time", trick_time)
+    keep_ever("dist", trick_dist)
+    screen.title = string.format("Wheelie   %.1fs   %s", trick_time, far(trick_dist))
+    screen.best = if longer and further then "New best on this bike" elseif longer then "New best time on this bike" elseif further then "New best distance on this bike"
+        else string.format("Best on this bike  %.1fs   %s", b.time, far(b.dist))
+    screen.left = 3
+end
+
+local function keep_stoppie()
+    if stop.time >= 1 then
+        local new = keep_ever("stoppie", stop.dist)
+        screen.title = string.format("Stoppie   %.1fs   %s", stop.time, far(stop.dist))
+        screen.best = if new then "New best stoppie" else "Best stoppie  " .. far(ever.stoppie)
+        screen.left = 3
+        vise.log(string.format("bike_tricks: stoppie over, %.1f s, %.0f m (best %.0f m)", stop.time, stop.dist, ever.stoppie))
+    end
+    stop.time, stop.dist = 0.0, 0.0
+end
+
+local function clear_combo()
+    combo.points, combo.mult, combo.quiet, combo.plain, combo.total, combo.top = 0.0, 0, 0.0, 0.0, 0.0, 0.0
+    table.clear(combo.time)
+end
+
+local function lose_combo()
+    if combo.mult > 1 or combo.top > 0 then
+        screen.score = string.format("Lost  %s", dotted(math.max(combo.top, combo.points * combo.mult)))
+        screen.left = 3
+        vise.log(string.format("bike_tricks: combo lost, %.0f x %d", combo.points, combo.mult))
+    else
+        screen.score = ""
+    end
+    clear_combo()
+end
+
 local function finish()
     light_wheel(false)
     prespin.at_tail, prespin.grip, prespin.launch, prespin.along = false, 0.0, 0.0, nil
     pull_now = 0.0
+    loose = 0.0
     if mode ~= "none" then
         if mode == "stoppie" then
             vise.log(string.format("bike_tricks: stoppie got to %.0f degrees, extra push %.0f", math.deg(stoppie_top), math.deg(prop)))
         end
-        if mode == "wheelie" and trick_time >= 1 then
-            if trick_time > best_time then
-                best_time = trick_time
-                vise.storage.set("best_time", best_time)
-                popup(string.format("New best  %.1fs", trick_time), 3)
-            else
-                popup(string.format("%.1fs   best %.1fs", trick_time, best_time), 3)
-            end
+        if mode ~= "loop" and trick_time >= 1 then
+            keep_best()
         end
-        vise.log(string.format("bike_tricks: %s over, %.1f s, %.0f m (best wheelie %.1f s)", mode, trick_time, trick_dist, best_time))
+        keep_stoppie()
+        if mode ~= "stoppie" then
+            vise.log(string.format("bike_tricks: %s over, %.1f s, %.0f m (best on this bike %.1f s)", mode, trick_time, trick_dist, if entry then best_of(entry.name).time else 0))
+        end
         if mode ~= "stoppie" and lift_told < 30 and top_pitch > math.rad(70) then
             lift_told += 1
             vise.log(string.format("bike_tricks: went back to %.0f degrees, back wheel came up %.0f cm at most, extra pull %.0f", math.deg(top_pitch), most_lift * 100, math.deg(pull)))
@@ -616,7 +976,7 @@ local function crashed(now: number, dt: number, tip: number, side: number, touch
     if lost > CRASH_HIT + (if prespin.launch > 0 then 3 else 0) and lost > best * 0.3 then -- landing a hop sideways does this too
         return string.format("hit something, %.1f to %.1f m/s", best, now)
     end
-    local down = touching and (math.abs(side) > math.rad(68) or math.abs(tip) > math.rad(125))
+    local down = touching and (math.abs(side) > math.rad(if four.on then 80 else 68) or math.abs(tip) > math.rad(125))
     over_time = if down then over_time + dt else 0.0
     if over_time > 0.25 then
         return string.format("went down, up %.0f over %.0f", math.deg(tip), math.deg(side))
@@ -627,7 +987,7 @@ end
 -- Tapping or holding A pedals, and so does the right trigger. It fades between taps.
 local function pedalling(gas: number, dt: number): number
     local ok, down = pcall(vise.input.pad_is_down, "A")
-    local push = math.max(gas, if ok and down then 1 else 0)
+    local push = math.max(gas, if ok and down and ab.left <= 0 then 1 else 0)
     legs = approach(legs, push, (if push > legs then 6 else 1.6) * dt)
     return legs
 end
@@ -726,8 +1086,11 @@ end
 local function forget_bike()
     guard = 0.0
     finish()
+    keep_ever("total", combo.total)
     wheel_bone, wheel_sat, wheel_up, ease_off = nil, nil, nil, 0.0
     wheel.y, wheel.z = -0.66, -0.22
+    four.on, four.y, four.z, four.sat, four.up, four.bones, four.side = false, 0.75, -0.22, nil, nil, nil, 0.0
+    four.asked, four.thrown, four.seen = 0.0, 0.0, 0.0
     slope, road_was = 0.0, nil
     clutch = false
     legs = 0.0
@@ -735,6 +1098,11 @@ local function forget_bike()
     prespin.spin = 0.0
     protect(nil)
     hop_left_for = 0.0
+    lights.state, lights.left = nil, 0.0
+    upright_over("off the bike")
+    upright.was, upright.no_gas, upright.riding, upright.rest = true, 0.0, 0.0, 0.0
+    stand_free = true
+    clear_combo()
     bike, entry, prev = nil, nil, nil
 end
 
@@ -772,6 +1140,7 @@ local function ride(raw_dt: number)
                 engine.top[entry.name] = top
             end
             engine.t = 0.0
+            four.on = entry.style.quad == true
             popup("Wheelie mod on", 2)
         end
     end
@@ -811,6 +1180,42 @@ local function ride(raw_dt: number)
                 wheel_up = wheel_high - wheel_sat
             end
         end
+        if four.on then
+            local calm = mode == "none" and all_wheels and not in_air
+            four.up = nil
+            if four.high ~= nil and calm then
+                four.sat = if four.sat ~= nil then four.sat + (four.high - four.sat) * math.min(1, dt * 3) else four.high
+            end
+            if four.high ~= nil and four.sat ~= nil then
+                four.up = four.high - four.sat
+            end
+            four.side += (roll - four.side) * math.min(1, dt * (if calm then 8 elseif mode == "stoppie" and math.abs(vise.input.pad_axis("LX")) > 0.2 then 0.4 elseif mode == "wheelie" or mode == "stoppie" then 2 else 0))
+            -- The game may look for the road straight under the frame, and call it flying with two wheels on it. Where the axle is counts.
+            if in_air and mode == "wheelie" and pitch > math.rad(12) and wheel_up ~= nil and wheel_up < 0.12 then
+                in_air = false
+            elseif in_air and mode == "stoppie" and pitch < -math.rad(8) and four.up ~= nil and four.up < 0.12 then
+                in_air = false
+            elseif in_air and mode == "hop" and hop_left and hop_time > 0.25 and ((pitch > math.rad(20) and wheel_up ~= nil and wheel_up < 0.03) or (pitch < -math.rad(20) and four.up ~= nil and four.up < 0.03)) then
+                in_air = false
+            end
+            if mode ~= "none" and wheel_up ~= nil and four.up ~= nil and wheel_up < 0.04 and four.up < 0.04 then
+                all_wheels = true -- one of four in a dip is no trick going on
+            end
+            if not four.told and calm then
+                four.seen += dt
+                if four.seen > 2 then
+                    four.told = true
+                    vise.log(string.format("bike_tricks: quad measured: back axle %.2f, front axle %.2f from its middle, %.2f high, wheels %.2f apart", wheel.y, four.y, wheel_sat or 0, four.half * 2))
+                end
+            end
+            if four.thrown > 0 then
+                four.thrown -= dt
+                if four.thrown <= 0 and not four.stuck then
+                    four.stuck = true
+                    vise.log("bike_tricks: the game did not take the rider off the quad (KNOCK_PED_OFF_VEHICLE)")
+                end
+            end
+        end
     end
 
     -- Lean and steering speed, measured from the last frame and smoothed.
@@ -829,6 +1234,12 @@ local function ride(raw_dt: number)
         gas = pedalling(gas, dt)
     end
     local brake = vise.input.pad_axis("LT")
+    hands_off = if mode ~= "wheelie" then 0.0 elseif trick == "back" and both_hands then 0.6 else math.max(0, hands_off - dt)
+    stand_or_sit(style, ped, pitch, in_air, all_wheels, dt)
+    if (hands_off > 0 or upright.no_gas > 0) and not style.pedals then
+        gas = 0.0
+        switch_off({ TRIGGERS[1] })
+    end
     pull_clutch(gas, brake)
     if clutch then
         gas = 0.0
@@ -891,14 +1302,23 @@ local function ride(raw_dt: number)
         if why ~= nil then
             local text = if trick_time >= 1 then string.format("Crashed  %.1fs", trick_time) else "Crashed"
             vise.log("bike_tricks: CRASHED, " .. why)
+            keep_ever("total", combo.total) -- as the wheelie it ends still counts too
+            lose_combo()
             finish()
+            upright_over("a crash")
             protect(nil)
-            call("PED::KNOCK_PED_OFF_VEHICLE", "h->", ped)
+            throw_off(ped)
             popup(text, 3)
             rest_time = 2.0
             table.clear(lately)
             over_time = 0.0
             return
+        end
+    elseif upright.on then -- just riding a crash is the game's, but he doesn't stay standing through one
+        local ok_c, cx, cy = call("ENTITY::GET_ENTITY_SPEED_VECTOR", "h,b->v3", veh, false)
+        local why = if ok_c then crashed(math.sqrt(cx * cx + cy * cy), raw_dt, pitch, roll, not in_air) else nil
+        if why ~= nil then
+            upright_over(why)
         end
     else
         table.clear(lately)
@@ -954,7 +1374,7 @@ local function ride(raw_dt: number)
     -- The hop: off the ground with both wheels, turning in the air to land on the wheel you lean to.
     hop_wait = math.max(0, hop_wait - dt)
     hop_left_for = if mode == "wheelie" or mode == "stoppie" then HOP_AFTER else math.max(0, hop_left_for - dt) -- a hop doesn't earn another
-    if hop_pressed(style) and hop_wait <= 0 and mode ~= "hop" and mode ~= "loop" and not in_air and math.abs(roll) < math.rad(45) then
+    if hop_pressed(style, dt) and hop_wait <= 0 and mode ~= "hop" and mode ~= "loop" and not in_air and math.abs(roll) < math.rad(45) then
         local was = mode
         if lean < -0.3 and style.stoppie > 0 then
             hop_to, hop_goal = "front", clamp(pitch, -math.rad(50), -math.rad(33))
@@ -966,13 +1386,21 @@ local function ride(raw_dt: number)
         if was ~= "wheelie" then
             trick_time, trick_dist = 0.0, 0.0
         end
+        keep_stoppie()
         local hill = math.atan(clamp(slope, -0.3, 0.3))
         local more = reach(hop_goal - hill) - reach(pitch - hill)
-        local h = (hops[entry.name] or HOP_USUAL) / 100
+        local h = (hops[entry.name] or style.hop or HOP_USUAL) / 100
         if pitch * hop_goal < -0.05 then
             h *= 0.7 -- swapping wheels, both clear the ground by the turn alone
         end
         hop_most = h + math.max(0, more)
+        glide.on = false
+        if style.quad then -- heavy and wide: it goes over onto its other wheels low above the road, it doesn't jump there
+            hop_most = h + math.max(0, more * 0.5)
+            glide.on, glide.off, glide.sag, glide.climb = pitch * hop_goal < -0.05, false, 0.0, 0.0
+            glide.from, glide.clear = pitch, h
+            glide.time = clamp(math.abs(hop_goal - pitch) / math.rad(230), 0.26, 0.42)
+        end
         hop_left, hop_cut = false, was == "stoppie"
         local ok_o, _, _, oz = call(AT, "h,v3->v3", veh, 0.0, 0.0, 0.0)
         hop_from = if ok_o then oz else 0.0
@@ -998,7 +1426,7 @@ local function ride(raw_dt: number)
         if in_air and hop_time > 0.03 then
             hop_left = true
         end
-        if ok_h and not hop_left and hop_time < 0.25 then
+        if ok_h and not hop_left and hop_time < (if glide.on then 0.12 else 0.25) then
             local ok_o, _, _, oz = call(AT, "h,v3->v3", veh, 0.0, 0.0, 0.0)
             local climb = clamp(slope, -0.3, 0.3) * speed
             local risen = if ok_o then oz - hop_from - climb * hop_time else 0
@@ -1007,7 +1435,24 @@ local function ride(raw_dt: number)
                 call("ENTITY::SET_ENTITY_VELOCITY", "h,v3->", veh, hx, hy, up)
             end
         end
-        if (hop_left and hop_time > 0.18 and not in_air) or (not hop_left and hop_time > 0.4) or hop_time > 1.5 then
+        if ok_h and glide.on and (hop_left or hop_time > 0.12) and hop_time < glide.time + 0.3 then
+            local ok_o, _, _, oz = call(AT, "h,v3->v3", veh, 0.0, 0.0, 0.0)
+            local tilt = clamp(slope, -0.3, 0.3)
+            if ok_o then
+                if not glide.off then
+                    glide.off, glide.climb = true, hz
+                    glide.sag = clamp(oz - hop_from - tilt * speed * hop_time - reach(pitch - math.atan(tilt)) + reach(glide.from - math.atan(tilt)), 0, 0.2)
+                elseif not in_air and hop_time < glide.time * 0.7 then
+                    glide.sag = math.min(0.3, glide.sag + 0.5 * dt) -- a wheel is on the road: a little higher
+                end
+                local want = hop_from + glide.sag + glide_height(hop_time, tilt, speed) - oz
+                local go = (glide_height(hop_time + dt, tilt, speed) - glide_height(hop_time, tilt, speed)) / dt + want * 8
+                glide.climb = clamp(go, glide.climb - 25 * dt, glide.climb + 25 * dt)
+                call("ENTITY::SET_ENTITY_VELOCITY", "h,v3->", veh, hx, hy, glide.climb)
+            end
+        end
+        local over = not glide.on or hop_time > glide.time * 0.85
+        if (hop_left and over and hop_time > 0.18 and not in_air) or (not hop_left and hop_time > 0.4) or hop_time > 1.5 then
             hop_wait = 0.25
             if hop_count <= 60 then
                 vise.log(string.format("bike_tricks: landed on the %s after %.2f s%s, front at %.0f, speed %.1f", hop_to, hop_time, if hop_left then "" else " (never left the ground)", math.deg(pitch), speed))
@@ -1022,6 +1467,10 @@ local function ride(raw_dt: number)
                     vise.log(string.format("bike_tricks: wheel prespun to %.0f%% for the wheelie", prespin.spin * 100))
                 end
             elseif hop_to == "front" and pitch < -math.rad(5) then
+                if trick_time >= 1 then
+                    keep_best() -- the wheelie before it ends here
+                end
+                trick_time, trick_dist = 0.0, 0.0
                 mode = "stoppie"
                 stoppie_age, stoppie_top, prop = 1.0, 0.0, 0.0
             else
@@ -1030,8 +1479,13 @@ local function ride(raw_dt: number)
             end
         else
             -- slowly at first, so no wheel is pushed into the road, and there as it lands
-            local rate = clamp((hop_goal - pitch) / math.max(0.07, hop_air * 0.85 - hop_time), -math.rad(240), math.rad(240)) * math.min(1, 0.35 + hop_time * 6)
-            turn_bike(veh, roll, yaw, rate, clamp(-roll * 6, -3, 3), -steer * math.rad(100) * (leans[entry.name] or LEAN_USUAL))
+            local top = math.rad(240)
+            local rate = clamp((hop_goal - pitch) / math.max(0.07, hop_air * 0.85 - hop_time), -top, top) * math.min(1, 0.35 + hop_time * 6)
+            if glide.on then
+                local at = glide_angle(hop_time)
+                rate = clamp((glide_angle(hop_time + dt) - at) / dt + (at - pitch) * 8, -math.rad(420), math.rad(420))
+            end
+            turn_bike(veh, roll, yaw, rate, clamp((if four.on then four.side - roll else -roll) * 6, -3, 3), -steer * math.rad(100) * (leans[entry.name] or LEAN_USUAL))
             return
         end
     end
@@ -1044,9 +1498,19 @@ local function ride(raw_dt: number)
         local steady = not in_air and math.abs(roll) < math.rad(50)
         local launch = steady and roll_back ~= nil and lean > STICK_START and gas > 0.1 and up > -8 -- rolling backwards, wheel spinning: stick back brings the front up
         local lifts = style.basic == true and steady and all_wheels and lean > 0.5 and gas > 0.3 and brake < 0.05 and speed >= START_SPEED and math.abs(from_road) < 8
-        local wheelie = launch or lifts or (steady and (roll_back == nil or roll_back < 1.5) and lean > STICK_START and speed >= START_SPEED and ((not all_wheels and up > 5 and from_road > 5) or (up > 20 and from_road > 12)))
+        local seated = not upright.on -- standing on the seat, the stick back over a bump only leans him
+        if four.on then
+            local ask = steady and all_wheels and roll_back == nil and lean > 0.8 and math.abs(steer) < 0.5 and gas > 0.5 and brake < 0.05 and speed >= START_SPEED and math.abs(from_road) < 8
+            four.asked = if ask then four.asked + dt else 0.0
+            lifts = four.asked > 0.15
+        end
+        local front_off, back_off = not all_wheels, not all_wheels
+        if four.on then -- one of four in a dip isn't an axle off the ground
+            front_off, back_off = front_off and (four.up == nil or four.up > 0.12), back_off and (wheel_up == nil or wheel_up > 0.08)
+        end
+        local wheelie = seated and (launch or lifts or (steady and (roll_back == nil or roll_back < 1.5) and lean > STICK_START and speed >= START_SPEED and ((front_off and up > 5 and from_road > 5) or (up > 20 and from_road > 12))))
         local stoppie = steady and style.stoppie > 0 and lean < -STICK_START and speed >= (if style.pedals then 2 else 3)
-            and ((not all_wheels and up < -6 and from_road < -6) or (up < -20 and from_road < -12) or (lean < -0.55 and brake > BITE_FROM + 0.02 and gas < (if style.pedals then 0.8 else 0.1) and speed < 45 and roll_back == nil))
+            and ((back_off and up < -6 and from_road < -6) or (up < -20 and from_road < -12) or (lean < -0.55 and brake > BITE_FROM + 0.02 and gas < (if style.pedals then 0.8 else 0.1) and speed < 45 and roll_back == nil))
         sense_time = if wheelie or stoppie then sense_time + dt else 0.0
         if sense_time < 0.06 or rest_time > 0 then
             return
@@ -1084,7 +1548,7 @@ local function ride(raw_dt: number)
             end
         end
         if loop_time > (if loop_flat then 0.05 else 0.35) then
-            call("PED::KNOCK_PED_OFF_VEHICLE", "h->", ped)
+            throw_off(ped)
             rest_time = 2.0
             finish()
         end
@@ -1094,6 +1558,9 @@ local function ride(raw_dt: number)
     -- Both wheels down again: hands off straight away.
     local landed = if mode == "wheelie" then pitch < math.rad(12) or pitch - hill_now < math.rad(6) else pitch > -math.rad(10) or pitch - hill_now > -math.rad(5)
     local flat = if mode == "wheelie" then pitch < math.rad(2) else pitch > -math.rad(2)
+    if four.on and mode == "wheelie" then
+        landed, flat = pitch - hill_now < math.rad(6), pitch - hill_now < math.rad(2)
+    end
     if mode == "stoppie" then
         stoppie_age += dt
     end
@@ -1129,6 +1596,9 @@ local function ride(raw_dt: number)
             if past < 0 and lock > 50 then
                 past *= 50 / lock -- a longer way up is not a harder one
             end
+            if four.on then
+                past = math.max(past, -math.rad(50)) -- nor is one that starts on a hill down
+            end
             local drag_at = math.max(0, math.rad(most_back) - balance)
             if style.scrape and past > drag_at then
                 past = drag_at + (past - drag_at) * 0.25
@@ -1150,7 +1620,7 @@ local function ride(raw_dt: number)
             local lift_by = 1.0
             if lean > 0 and not style.pedals then
                 local ok_t, rt = pcall(vise.input.pad_axis, "RT")
-                local bite = clamp(((if ok_t then rt else gas) - BITE_FROM) / (BITE_FULL - BITE_FROM), 0, 1)
+                local bite = clamp(((if ok_t and hands_off <= 0 and upright.no_gas <= 0 then rt else gas) - BITE_FROM) / (BITE_FULL - BITE_FROM), 0, 1)
                 local near = clamp((pitch - balance * 0.68) / (balance * 0.17), 0, 1)
                 lift_by = 0.15 + 0.85 * math.max(bite, near)
             end
@@ -1163,11 +1633,11 @@ local function ride(raw_dt: number)
             target += target_rate * dt
             -- Never run far ahead of where the bike really is.
             target = clamp(target, pitch - math.rad(20 + 25 * drop), pitch + math.rad(if tail and pitch > math.rad(limit - 10) then 8 else 25))
-            local low, high = -math.rad(5), math.rad(most_back)
+            local low, high = (if four.on then math.min(0, hill_now) else 0) - math.rad(5), math.rad(most_back)
             dragging = target > high
             -- The wheel stays down: no further back than where the tail touches the road as well.
             local up = wheel_up or (if in_air and air_time > 0.1 then 0.06 else 0)
-            local hangs = pitch > math.rad(72) and up > (if tail and pitch > math.rad(limit - 6) then 0.03 else 0.05)
+            local hangs = pitch > math.rad(if four.on then limit - 10 else 72) and up > (if tail and pitch > math.rad(limit - 6) then 0.03 else 0.05)
             local hill = math.atan(slope) -- the limit is from the road, not from level
             top_pitch = math.max(top_pitch, pitch)
             if hangs then
@@ -1214,6 +1684,8 @@ local function ride(raw_dt: number)
             if LOOP_OUT and ((pitch > math.rad(over) and target_rate > -0.2) or tail_lean > (if style.scrape then 2.5 else 1.8)) then
                 vise.log(string.format("bike_tricks: %s at %.0f after %.1f s, speed %.1f", if pitch <= math.rad(over) then "LOOPED OUT over the tail" else "LOOPED OUT", math.deg(pitch), trick_time, speed))
                 popup(string.format("Looped out  %.1fs", trick_time), 3)
+                lose_combo()
+                screen.left = math.min(screen.left, 3)
                 mode = "loop"
                 loop_flat = tail_time > 0 -- the tail is on the road: you come off, the bike isn't pushed over it
                 loop_time, loop_x, loop_y = 0.0, math.cos(yaw), math.sin(yaw)
@@ -1239,20 +1711,21 @@ local function ride(raw_dt: number)
         -- Speed. Triggers move it gently, letting go coasts, and it never rolls backwards.
         local fx, fy = -math.sin(yaw), math.cos(yaw)
         local ok_v, vx, vy, vz = call("ENTITY::GET_ENTITY_SPEED_VECTOR", "h,b->v3", veh, false)
+        local forward = if four.on then -0.1 else 0.3 -- from here on it isn't rolling backwards. A quad can stand still on its back wheels
         if ok_v and release_time == 0 and (pitch > math.rad(10) or prespin.launch > 0) then
             local along = vx * fx + vy * fy
             local side = vx * fy - vy * fx
             -- Legs run out of push as it gets faster. An engine pulls as hard as it does with both wheels down.
             local push = if style.pedals then 2.2 * math.max(0, 1 - hold_speed / 9) else engine_pull(entry, hold_speed)
             local idle = if style.pedals then 1 else 1 - gas -- coasting and scraping only slow it with the throttle off
-            if along >= 0.3 and prespin.along == nil then -- still coming out of a backwards roll it has its own pull, below
+            if along >= forward and prespin.along == nil then -- still coming out of a backwards roll it has its own pull, below
                 hold_speed += gas * push * (if style.pedals then 1 else 1 + MORE_PULL * gas) * dt
             end
             hold_speed -= (brake * 4.5 + (0.4 + (if dragging then 3 else 0)) * idle) * dt
             if along > 0.3 and prespin.along == nil then
                 hold_speed = math.min(hold_speed, along + 4) -- held back by grass or a wall, it doesn't save the speed up
             end
-            hold_speed = clamp(hold_speed, CRAWL, 60)
+            hold_speed = clamp(hold_speed, if four.on then 0 else CRAWL, 60)
             if along < -0.3 then
                 switch_off(TRIGGERS) -- rolling backwards the game's brake is reverse, and its throttle a brake
             elseif prespin.grip > 0 and along > 0.3 then
@@ -1261,7 +1734,7 @@ local function ride(raw_dt: number)
             local new_along = along + clamp(hold_speed - along, -20 * dt, (6 + push + 12 * brake) * dt)
             -- Out of a backwards roll it goes through standstill and up to speed in one even pull. That is counted from the speed it was
             -- given, not from what it does: around standstill the game holds the bike back, and it would stop there.
-            if along < 0.3 or prespin.along ~= nil then
+            if along < forward or prespin.along ~= nil then
                 local from = prespin.along or along
                 if prespin.along == nil then
                     prespin.pulling = 0.0
@@ -1270,7 +1743,7 @@ local function ride(raw_dt: number)
                 end
                 prespin.pulling += dt
                 new_along = math.min(hold_speed, from + 16 * dt)
-                if new_along > 0.3 and new_along >= hold_speed - 0.1 then
+                if new_along > forward and new_along >= hold_speed - 0.1 then
                     prespin.along = nil
                     if prespin.pulling > 0.15 then
                         vise.log(string.format("bike_tricks: from rolling backwards to %.1f m/s forwards in %.2f s", new_along, prespin.pulling))
@@ -1282,8 +1755,8 @@ local function ride(raw_dt: number)
             local new_side = side * (1 - clamp(6 * dt, 0, 1)) -- rear tyre grip: go where the bike points
             call("ENTITY::SET_ENTITY_VELOCITY", "h,v3->", veh,
                 fx * new_along + fy * new_side, fy * new_along - fx * new_side,
-                if prespin.launch > 0 and not in_air and pitch < math.rad(20) then math.max(vz, clamp(target_rate * wheel_ahead, 0, 1.2)) else wheel_down(vz, dt, pitch, along)) -- the front comes up about the back wheel
-            stuck_time = if along < -0.3 then 0.0 elseif along < 0.3 then stuck_time + dt else 0.0
+                if prespin.launch > 0 and not in_air and pitch < math.rad(20) then math.max(vz, clamp(target_rate * wheel_ahead, 0, 1.2) + (if four.on then clamp(slope, -0.5, 0.5) * along else 0)) else wheel_down(vz, dt, pitch, along)) -- the front comes up about the back wheel
+            stuck_time = if along < -0.3 or four.on then 0.0 elseif along < 0.3 then stuck_time + dt else 0.0
         end
 
         -- Steering. The stick leans the bike, and the lean is what turns it, so it swings in
@@ -1296,19 +1769,23 @@ local function ride(raw_dt: number)
         local roll_rate = (want_side - roll) * 6 - rate_r * 0.15
 
         local leaning = clamp(roll / full_lean, -1, 1)
-        local turn = -(0.65 * leaning + 0.35 * turn_in) * TURN * math.min(2.4, 14 / math.max(speed, 1))
+        loose = approach(loose, if hands_off > 0 then 1 else 0, 2.5 * dt)
+        local turn = -(0.65 * leaning + 0.35 * turn_in) * TURN * math.min(2.4, 14 / math.max(speed, 1)) * (1 - (1 - LOOSE_TURN) * loose)
+        if four.on then
+            -- Two wheels on the road hold it level with it. What the road does to it sideways is passed on, calmed a little.
+            roll_rate = clamp(rate_r * 0.9, -2, 2) + clamp((four.side - roll) * 1.5, -0.4, 0.4)
+            turn = -turn_in * TURN * math.min(1.6, four.turn / math.max(speed, 1)) * clamp(0.3 + speed / 3, 0.3, 1) * (1 - (1 - LOOSE_TURN) * loose)
+        end
         -- The game steers too, hard at speed. Learn what it adds on top and take it back off.
         local off = turn - rate_y
         game_steer = clamp(game_steer + off * 5 * dt, -2.5, 2.5)
         local yaw_rate = turn + game_steer + clamp(off * 0.4, -1, 1)
 
-        notice -= dt
-        if trick_time >= 1 and notice <= 0 then
-            popup(if trick then string.format("%s  %.1fs", TRICKS[trick], trick_time) else string.format("%.1fs", trick_time), 0.5)
-        end
         if pitch > math.rad(12) then
             trick_time += dt
             trick_dist += speed * dt
+            combo.total += speed * dt
+            stop.last = false
         end
         -- close to the road the tail comes down gently
         local most = if tail then clamp(12 + (limit + math.deg(math.atan(slope)) - math.deg(pitch)) * 5, 12, 160) elseif pitch > math.rad(limit) then 100 else 160
@@ -1341,6 +1818,12 @@ local function ride(raw_dt: number)
                     vx, vy = vx - fx * push, vy - fy * push
                 end
             end
+            if four.on and prespin.vx ~= nil and math.abs(steer) > 0.2 then -- both tyres would scrub it to a stop halfway round
+                local lost = math.sqrt(prespin.vx * prespin.vx + prespin.vy * prespin.vy) - math.sqrt(vx * vx + vy * vy)
+                if math.abs(lost) < 1 then
+                    vx, vy = prespin.vx, prespin.vy
+                end
+            end
             local flat = math.sqrt(vx * vx + vy * vy)
             backwards = vx * -math.sin(yaw) + vy * math.cos(yaw) < -0.5
             local slow_by = 0.8 + 3 * brake + 6.5 * brake * brake -- the same when it has swung round: it rolls on backwards
@@ -1359,8 +1842,12 @@ local function ride(raw_dt: number)
             local bite = clamp((brake - BITE_FROM) / (BITE_FULL - BITE_FROM), 0, 1)
             local near = clamp((up - 14) / 12, 0, 1)
             local hold = math.max(bite, near)
-            local wanted = 12 + (STOPPIE_USUAL - 12) * math.min(1.1, push * strength / LEAN_USUAL) + 18 * brake * brake
-            wanted = math.rad(math.min(STOPPIE_MOST, wanted)) * hold
+            local usual, most = STOPPIE_USUAL, STOPPIE_MOST
+            if four.on then
+                usual, most = four.usual, four.most
+            end
+            local wanted = 12 + (usual - 12) * math.min(1.1, push * strength / LEAN_USUAL) + 18 * brake * brake
+            wanted = math.rad(math.min(most, wanted)) * hold
             local steep = -target
             if wanted > steep then
                 steep = approach(steep, wanted, math.rad(30 + 35 * push + 30 * brake) * hold * dt)
@@ -1382,6 +1869,12 @@ local function ride(raw_dt: number)
 
     if mode == "stoppie" then
         stoppie_top = math.max(stoppie_top, -pitch)
+        if pitch < -math.rad(5) then
+            stop.time += dt
+            stop.dist += speed * dt
+            combo.total += speed * dt
+            stop.last = true
+        end
         -- The road pushes back on the front wheel, so it needs a little more than it is asked for. Learned as it goes.
         local short = pitch - target
         if target < -math.rad(5) and release_time == 0 then
@@ -1393,13 +1886,21 @@ local function ride(raw_dt: number)
         -- It turns about its middle, but stands on the front wheel: the middle has to rise as the back comes up.
         if short > math.rad(1) and rate < 0 and not in_air then
             local ok_u, ux, uy, uz = call("ENTITY::GET_ENTITY_SPEED_VECTOR", "h,b->v3", veh, false)
-            local ahead = 0.75 * math.cos(pitch) + 0.22 * math.sin(pitch)
+            local ahead = if four.on then four.y * math.cos(pitch) - four.z * math.sin(pitch) else 0.75 * math.cos(pitch) + 0.22 * math.sin(pitch)
             local rise_by = math.min(1.3, math.min(short * 5, math.rad(80)) * ahead) + clamp(slope, -0.3, 0.3) * speed
             if ok_u and uz < rise_by then
                 call("ENTITY::SET_ENTITY_VELOCITY", "h,v3->", veh, ux, uy, rise_by)
             end
         end
-        turn_bike(veh, roll, yaw, rate, clamp(rate_r, -4, 4) * 0.85, if math.abs(steer) > 0.2 then approach(clamp(rate_y, -3, 3), -steer * math.rad(95) * (leans[entry.name] or LEAN_USUAL), 6 * dt) else clamp(rate_y, -3, 3))
+        local swing = if four.on then math.min(math.rad(95), 2 * four.turn / math.max(speed, 1)) else math.rad(95) -- two tyres don't pivot as easily at speed
+        -- Swinging round slides both front tyres, and that would tip it over sideways: it is held level then.
+        local sliding = false
+        if four.on then
+            local ok_u, ux, uy = call("ENTITY::GET_ENTITY_SPEED_VECTOR", "h,b->v3", veh, false)
+            sliding = math.abs(steer) > 0.2 or (ok_u and math.abs(ux * math.cos(yaw) + uy * math.sin(yaw)) > 0.7)
+        end
+        local sway = if sliding then clamp((four.side - roll) * 10, -5, 5) else clamp(rate_r, -4, 4) * 0.85
+        turn_bike(veh, roll, yaw, rate, sway, if math.abs(steer) > 0.2 then approach(clamp(rate_y, -3, 3), -steer * swing * (leans[entry.name] or LEAN_USUAL), 6 * dt) else clamp(rate_y, -3, 3))
     end
 
     if DEBUG_LOG and log_wait <= 0 then
@@ -1413,12 +1914,15 @@ end
 
 ------------------------------------------------------------------------------
 -- MENU
--- MENU_KEY opens and closes it. Up and down pick a line, left and right change it: arrow keys or D-pad. You keep
--- riding meanwhile, and what you change works at once. The D-pad does nothing else while it is open.
+-- MENU_KEY opens and closes it. Up and down pick a line, left and right change it or go in and out of a page: arrow keys
+-- or D-pad. Enter or A and Backspace or B do that too. You keep riding meanwhile, and what you change works at once. The
+-- D-pad, A and B do nothing else while it is open. How it looks is in lib/bikelifevice_menu.luau, and what A and B do in the
+-- game is in lib/bikelifevice_buttons.luau.
 ------------------------------------------------------------------------------
 local DPAD = { 0x4CF871D0, 0x0F39B3D4, 0x972F8D1E, 0xE8342FF2, 0x580C4473, 0xF1301666, 0xAC4BD4F1, 0x22E0F7E7, 0x9785CE13, 0x4915AC0A, 0xF72F6DE8 } -- phone, map, characters, HUD, lights, wheels, radio
 type Row = { label: string, value: () -> (number?, string), low: () -> number, high: () -> number, step: number, set: (number) -> (), help: string }
 local save_wait: number? = nil
+local menu: any = nil
 
 local function save_settings()
     save_wait = nil
@@ -1436,6 +1940,10 @@ local function save_settings()
     end
     for name, deg in locks do
         vise.storage.set("lock_" .. name, deg)
+    end
+    vise.storage.set("on_screen", if screen.on then 1 else 0)
+    if menu ~= nil then
+        menu.save()
     end
 end
 
@@ -1455,7 +1963,17 @@ local function scrape_range(style: Style): (number, number)
     return style.max - 15, style.max + 25
 end
 
-local assist_before = saved_number("assist", 0, 1) -- early versions had one for all bikes
+for what in ever do
+    (ever :: any)[what] = saved_number("ever_" .. what, 0, 1e12) or 0
+end
+for name in BIKES do -- what was ridden before there were bests for all bikes
+    ever.dist = math.max(ever.dist, saved_number("best_dist_" .. name, 0, 1e12) or 0)
+    ever.time = math.max(ever.time, saved_number("best_time_" .. name, 0, 1e12) or 0)
+    ever.combo = math.max(ever.combo, saved_number("best_combo_" .. name, 0, 1e12) or 0)
+end
+ever.total = math.max(ever.total, ever.dist, ever.stoppie)
+
+local assist_before = saved_number("assist", 0, 1) -- test 12 and 13 had one for all bikes
 for name, style in BIKES do
     assists[name] = (saved_number("assist_" .. name, 0, 1) or assist_before) :: any
     leans[name] = saved_number("lean_" .. name, 0.75, 1.3) :: any
@@ -1495,14 +2013,73 @@ local ROWS: { Row } = {
     bike_row("Lean strength", "How hard the stick and brake tip it.", "%", 5, leans, 100,
         function() return LEAN_USUAL end, function() return 75, 130 end),
     bike_row("Hop height", "B hops. Lean to pick the wheel it lands on.", " cm", 1, hops, 1,
-        function() return HOP_USUAL end, function() return 5, 60 end),
+        function(s) return s.hop or HOP_USUAL end, function() return 5, 60 end),
 }
-local row = 1
+-- All of the lines above back to how this bike comes. Its bests stay.
+local function reset_bike()
+    if entry == nil then
+        return
+    end
+    local name = entry.name
+    assists[name] = 0 -- kept as a 0: with nothing saved, the one number from the first tests would come back
+    for what, kept in { lean = leans, hop = hops, scrape = scrapes, lock = locks } :: { [string]: any } do
+        kept[name] = nil
+        pcall(vise.storage.remove, what .. "_" .. name)
+    end
+    vise.log("bike_tricks: settings of " .. name .. " back to default")
+end
+local function best_row(label: string, help: string, value: () -> string): any
+    return { label = label, help = help, value = value }
+end
+if ui ~= nil then
+    local ok, m = pcall(require, "bikelifevice_menu")
+    if ok then
+        menu = m
+        local bike_rows = {}
+        for i, r in ROWS do
+            bike_rows[i] = {
+                label = r.label, help = r.help,
+                value = function()
+                    return (select(2, r.value()))
+                end,
+                turn = function(way: number)
+                    local v = r.value()
+                    if v ~= nil then
+                        r.set(clamp(math.round(v / r.step + way) * r.step, r.low(), r.high()))
+                    end
+                end,
+                bar = function()
+                    local v = r.value()
+                    return if v ~= nil then clamp((v - r.low()) / (r.high() - r.low()), 0, 1) else nil
+                end,
+            }
+        end
+        table.insert(bike_rows, {
+            label = "Reset to default", help = "Puts all settings of this bike back to default. Other bikes and your bests stay.",
+            value = function() return if entry == nil then "get on a bike" else "" end,
+            about = function() return if entry ~= nil then entry.name else nil end,
+            press = reset_bike,
+        } :: any)
+        menu.setup(ui, {
+            best_row("Wheelie distance", "The longest single wheelie.", function() return far(ever.dist) end),
+            best_row("Stoppie distance", "The longest single stoppie.", function() return far(ever.stoppie) end),
+            best_row("Total distance", "The longest combo, its wheelies and stoppies added up.", function() return far(ever.total) end),
+            best_row("Wheelie time", "The longest time on one wheel.", function() return string.format("%.1fs", ever.time) end),
+            best_row("Combo", "The best score.", function() return dotted(ever.combo) end),
+        }, bike_rows, { {
+            label = "Show Distance/Score Counter", help = "Counter, combo and wheelie messages. Same for all bikes.",
+            value = function() return if screen.on then "On" else "Off" end,
+            turn = function() screen.on = not screen.on end,
+        } })
+    else
+        vise.log("bike_tricks: no menu, lib/bikelifevice_menu.luau did not load: " .. tostring(m))
+    end
+end
 local keys: { [string]: number } = {} -- how long each is held
 
-local function key(name: string, dt: number, repeats: boolean): boolean
+local function key(name: string, dt: number, repeats: boolean, pad: string?): boolean
     local ok_k, k = pcall(vise.input.is_down, name)
-    local ok_p, p = pcall(vise.input.pad_is_down, "DPAD_" .. name)
+    local ok_p, p = pcall(vise.input.pad_is_down, pad or "DPAD_" .. name)
     if not ((ok_k and k == true) or (ok_p and p == true)) then
         keys[name] = nil
         return false
@@ -1520,11 +2097,62 @@ local function key(name: string, dt: number, repeats: boolean): boolean
     return false
 end
 
+do
+    local ok, b = pcall(require, "bikelifevice_buttons")
+    if ok and type(b) == "table" then
+        ab.always, ab.more = b.always, b.held
+        for _, c in b.hop or {} do
+            table.insert(HOP_USE, c)
+        end
+    else
+        vise.log("bike_tricks: lib/bikelifevice_buttons.luau did not load, A and B still work in the game while the menu is open: " .. tostring(b))
+    end
+end
+
+-- Keeps A and B from the game, on foot too. The sticks and triggers stay the game's.
+local function menu_buttons(dt: number)
+    if menu_open then
+        ab.left, ab.free = 0.15, false
+    elseif ab.left <= 0 then
+        return
+    end
+    local ok_a, a = pcall(vise.input.pad_is_down, "A")
+    local ok_b, b = pcall(vise.input.pad_is_down, "B")
+    ab.b = ok_b and b == true
+    if (ab.b or (ok_a and a == true)) and not ab.free then
+        ab.left, ab.held = 0.15, 0.15
+    else
+        if not menu_open then
+            ab.free = true -- let go since it closed: new presses are the game's again
+            ab.left -= dt
+        end
+        ab.held -= dt
+    end
+    switch_off(ab.always)
+    if ab.held > 0 then
+        switch_off(ab.more)
+        switch_off(HOP_USE)
+    end
+end
+
 local function menu_keys(dt: number)
     local ok, hit = pcall(vise.input.just_pressed, MENU_KEY)
-    if ok and hit == true and ui ~= nil then
+    if ok and hit == true and menu ~= nil then
         menu_open = not menu_open
         table.clear(keys)
+        if menu_open then
+            for _, name in { "UP", "DOWN", "LEFT", "RIGHT" } do
+                key(name, 0, false)
+            end
+            key("ENTER", 0, false, "A")
+            key("BACKSPACE", 0, false, "B")
+            for name in keys do
+                keys[name] = -math.huge -- was down already: does nothing until it is let go
+            end
+            menu.opened()
+        else
+            menu.closed()
+        end
         if not menu_open and save_wait ~= nil then
             save_settings()
         end
@@ -1539,55 +2167,131 @@ local function menu_keys(dt: number)
         return
     end
     switch_off(DPAD)
-    if key("UP", dt, false) then
-        row = (row - 2) % #ROWS + 1
-    end
-    if key("DOWN", dt, false) then
-        row = row % #ROWS + 1
-    end
-    local way = (if key("RIGHT", dt, true) then 1 else 0) - (if key("LEFT", dt, true) then 1 else 0)
-    local r = ROWS[row]
-    local v = r.value()
-    if way ~= 0 and v ~= nil then
-        r.set(clamp(math.round(v / r.step + way) * r.step, r.low(), r.high()))
-        save_wait = 1.0
+    local up = (if key("DOWN", dt, true) then 1 else 0) - (if key("UP", dt, true) then 1 else 0)
+    local held = menu.repeats()
+    local way = (if key("RIGHT", dt, held) then 1 else 0) - (if key("LEFT", dt, held) then 1 else 0)
+    local enter, back = key("ENTER", dt, false, "A"), key("BACKSPACE", dt, false, "B")
+    if up ~= 0 or way ~= 0 or enter or back then
+        if not menu.press(up, way, enter, back) then
+            menu_open = false
+            menu.closed()
+        end
+        if way ~= 0 or enter then
+            save_wait = 1.0
+        end
     end
 end
 
-local WHITE, GREY, ACCENT = { 249, 249, 249, 1 }, { 190, 190, 190, 1 }, { 255, 122, 26, 1 }
-local function draw_menu()
-    if not menu_open then
+if menu ~= nil then
+    ui.hud(function(dt: number)
+        if menu_open then
+            menu.draw(dt)
+        end
+    end)
+end
+
+-- Points a second for what is going on. A trick counts as one more in the combo after half a second of it.
+-- Hops earn nothing and aren't shown: they only take you from one trick to the next.
+local POINTS = { Wheelie = 100, Stoppie = 150, ["Seat stand"] = 150, ["Hand drag"] = 200, ["Two hand drag"] = 350 }
+local function count_tricks(dt: number)
+    screen.left = math.max(0, screen.left - dt)
+    if screen.left <= 0 then
+        screen.title, screen.best, screen.score = "", "", ""
+    end
+    screen.asked -= dt
+    if screen.asked <= 0 and mode ~= "none" then
+        screen.asked = 10
+        local ok, metric = call("MISC::SHOULD_USE_METRIC_MEASUREMENTS", "->b")
+        if ok and type(metric) == "boolean" then
+            screen.metric = metric
+        end
+    end
+    if entry == nil then
         return
     end
-    local d = ui.draw
-    local w, h = 400, 84 + #ROWS * 72 + 62
-    local x, y = ui.anchor("left", w, h)
-    d.set_alpha(1)
-    d.round_rect(x, y, w, h, 10, { 0, 0, 0, 0.78 })
-    d.text("BikeLifeVice", x + 22, y + 16, { size = 30, face = "bold", color = WHITE })
-    d.text(MENU_KEY .. " closes", x + w - 22, y + 22, { size = 19, align = "right", color = GREY })
-    d.rect(x + 22, y + 62, w - 44, 2, { 255, 255, 255, 0.2 })
-    for i, r in ROWS do
-        local top = y + 76 + (i - 1) * 72
-        local v, text = r.value()
-        if i == row then
-            d.round_rect(x + 10, top, w - 20, 66, 6, { 255, 255, 255, 0.13 })
+    local now: string? = nil
+    if mode == "wheelie" and pitch_now > math.rad(12) then
+        now = if trick == "back" and drag_down then trick_name("back") elseif standing then "Seat stand" else "Wheelie"
+    elseif mode == "stoppie" then
+        now = "Stoppie"
+    end
+    local function add(name: string, points: number, time: number)
+        local before = combo.time[name] or 0
+        combo.time[name] = before + time
+        combo.points += points
+        if before < 0.5 and before + time >= 0.5 and (name ~= "Wheelie" or combo.mult == 0) then
+            combo.mult += 1
         end
-        d.text(r.label, x + 22, top + 8, { size = 23, face = "bold", color = if i == row then WHITE else GREY })
-        d.text(text, x + w - 22, top + 8, { size = 23, face = "bold", align = "right", color = if i == row then WHITE else GREY })
-        d.rect(x + 22, top + 46, w - 44, 6, { 255, 255, 255, 0.22 })
-        if v ~= nil then
-            local part = clamp((v - r.low()) / (r.high() - r.low()), 0, 1)
-            if part > 0 then
-                d.rect(x + 22, top + 46, (w - 44) * part, 6, ACCENT)
+        combo.quiet = 0.0
+    end
+    if now ~= nil then
+        add(now, POINTS[now] * dt, dt)
+    elseif mode ~= "hop" and combo.points > 0 then
+        combo.quiet += dt
+    end
+    -- Back in a plain wheelie for a moment: the multiplier starts over, the points and the distance carry on.
+    if now == "Wheelie" then
+        combo.plain += dt
+        if combo.plain >= COMBO_RESET and combo.plain - dt < COMBO_RESET then
+            if combo.mult > 1 then
+                combo.top = math.max(combo.top, combo.points * combo.mult)
+                vise.log(string.format("bike_tricks: back in a wheelie, x%d is x1 again", combo.mult))
             end
-            d.rect(x + 22 + (w - 44) * part - 3, top + 40, 6, 18, WHITE)
+            table.clear(combo.time)
+            combo.time.Wheelie, combo.mult = 1, 1
+        end
+    elseif now ~= nil then
+        combo.plain = 0.0
+    end
+    local score = math.max(combo.top, combo.points * combo.mult)
+    local linked = combo.mult > 1 or combo.top > 0
+    if combo.points > 0 and combo.quiet > COMBO_TIME then
+        local b = best_of(entry.name)
+        local further = keep_ever("total", combo.total) or combo.total >= ever.total
+        if linked then
+            local new = score > b.combo
+            if new then
+                b.combo = score
+                vise.storage.set("best_combo_" .. entry.name, math.floor(score))
+            end
+            keep_ever("combo", math.floor(score))
+            screen.title = "Total   " .. far(combo.total)
+            screen.best = if further then "New best total distance" else "Best total  " .. far(ever.total)
+            screen.score = (if new then "New best combo  " else "Combo  ") .. dotted(score) .. (if new then "" else "   best " .. dotted(b.combo))
+            screen.left = 3
+            vise.log(string.format("bike_tricks: combo %.0f x %d = %.0f, %.0f m (best on this bike %.0f)", combo.points, combo.mult, score, combo.total, b.combo))
+        end
+        clear_combo()
+        return
+    end
+    if combo.points <= 0 then
+        return
+    end
+    -- What is going on now, by name. After a trick the last of it stays while the next one still counts.
+    if mode == "hop" and screen.left > 0 then
+        screen.left = math.max(screen.left, 0.5) -- a hop isn't shown: what it came from stays until it lands
+    end
+    local name = now
+    if name ~= nil then
+        local time, dist = trick_time, trick_dist
+        local best = ""
+        if mode == "stoppie" then
+            time, dist = stop.time, stop.dist
+            best = if ever.stoppie > 0 then "Best stoppie  " .. far(ever.stoppie) else ""
+        else
+            local b = best_of(entry.name)
+            best = if b.time > 0 then string.format("Best on this bike  %.1fs   %s", b.time, far(b.dist)) else ""
+        end
+        if time >= 0.5 then
+            screen.title, screen.best = string.format("%s   %.1fs   %s", name, time, far(dist)), best
+            screen.left = 0.5
         end
     end
-    d.text(ROWS[row].help, x + 22, y + h - 50, { size = 18, color = GREY, wrap = w - 44 })
-end
-if ui ~= nil then
-    ui.hud(draw_menu)
+    local more = combo.total > (if stop.last then stop.dist else trick_dist) + 1 -- than this one wheelie or stoppie
+    screen.score = if linked then string.format("%s  x%d%s", dotted(combo.points), combo.mult, if more then "   total " .. far(combo.total) else "") else ""
+    if linked and screen.left > 0 then
+        screen.left = math.max(screen.left, 0.5)
+    end
 end
 
 vise.on_tick(function(raw_dt: number)
@@ -1595,9 +2299,14 @@ vise.on_tick(function(raw_dt: number)
         return
     end
     menu_keys(raw_dt)
+    menu_buttons(raw_dt)
+    if menu ~= nil and not menu_open then
+        menu.load_ahead(raw_dt)
+    end
     ride(raw_dt)
     trick_controls(raw_dt)
-    if ui ~= nil and (popup_left > 0 or menu_open) then
+    count_tricks(raw_dt)
+    if ui ~= nil and (popup_left > 0 or screen.left > 0 or menu_open) then
         popup_left -= raw_dt
         ui.tick(raw_dt)
     end
@@ -1612,4 +2321,4 @@ vise.on_unload(function(reason: string)
     end
 end)
 
-vise.log("bike_tricks: BikeLifeVice 1.2.0 ready")
+vise.log("bike_tricks: BikeLifeVice 1.3.0 ready")

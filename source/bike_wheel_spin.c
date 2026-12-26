@@ -1,4 +1,4 @@
-// BikeWheelSpin 1.2.0 by DatSavageCactus, part of BikeLifeVice (GTA VI 1.0.2.1, ViceHook 0.28.1 or newer)
+// BikeWheelSpin 1.2.0-test58 by DatSavageCactus, part of BikeLifeVice (GTA VI 1.0.2.1, ViceHook 0.28.1 or newer)
 // Copyright (c) 2026 DatSavageCactus. All rights reserved. No edits or re-uploads without permission: see LICENSE.
 //
 // With the back wheel off the road the throttle spins it up, ready for the wheelie. No native turns a wheel, so bike_tricks
@@ -23,10 +23,10 @@ enum { DRIVE = 0x8, TURNS = 0x14, RADIUS = 0xa7c, GRIP = 0xb08, FLAGS = 0x1198 }
 static inline int ok(const void *p) { uint64_t a = (uint64_t)p; return a > 0x10000 && a < 0x7fffffffffffull; }
 static inline float F(const uint8_t *p, uint32_t o) { return *(const float *)(p + o); }
 
-static uint8_t *back; static float wrote, top, held; static int frames, seen, told, told_none; static ULONGLONG last;
+static uint8_t *back, *other; static float wrote, top, held; static int frames, seen, told, told_none; static ULONGLONG last;
 
-static uint8_t *back_wheel(void) { // on the script thread; null when there is no bike or its wheels don't read like wheels
-  uint64_t e[2], *q;
+static uint8_t *back_wheel(uint8_t **second) { // on the script thread; null when there is no bike or its wheels don't read like wheels
+  uint64_t e[2], *q; *second = NULL;
   n_init(0x6471f11ff69d8a77ull); q = n_call(); e[0] = q[0]; e[1] = q[1]; if (!e[0] && !e[1]) return NULL; // PLAYER_PED_ID
   n_init(0xe5d157829f6b52feull); n_push(e[0]); n_push(e[1]); n_push(0); q = n_call(); e[0] = q[0]; e[1] = q[1]; if (!e[0] && !e[1]) return NULL; // GET_VEHICLE_PED_IS_USING
   uint8_t *o = object_of(e); if (!ok(o)) return NULL;
@@ -43,6 +43,13 @@ static uint8_t *back_wheel(void) { // on the script thread; null when there is n
     }
     w[n++] = x;
   }
+  uint64_t key = 0; if (n == 4) { n_init(0x6def2c9a2589560cull); n_push(e[0]); n_push(e[1]); key = n_call()[0]; } // GET_ENTITY_MODEL
+  if (key == 0xf72d33977c9e3bbbull) { // blazer4, the Street Blazer, and nothing else with four wheels. Both back wheels: the two driven ones, or the last two if all or none are driven
+    int d[4], many = 0; for (int i = 0; i < 4; i++) if (w[i][FLAGS] & 0x10) d[many++] = i;
+    if (many != 2) { d[0] = 2; d[1] = 3; }
+    if (seen++ < 3) for (int i = 0; i < 4; i++) { char l[140]; snprintf(l, sizeof l, "BikeWheelSpin: quad wheel %d: radius %.2f drive %.2f driven %d turning %.1f%s", i + 1, F(w[i], RADIUS), F(w[i], DRIVE), !!(w[i][FLAGS] & 0x10), F(w[i], TURNS), i == d[0] || i == d[1] ? ", a back one" : ""); say(l); }
+    *second = w[d[1]]; return w[d[0]];
+  }
   if (n != 2) { if (told_none++ < 3) { char l[100]; snprintf(l, sizeof l, "BikeWheelSpin: %d wheels, not a bike", n); say(l); } return NULL; }
   int a = (w[0][FLAGS] & 0x10) != 0, b = (w[1][FLAGS] & 0x10) != 0;
   pick = a != b ? w[a ? 0 : 1] : w[1]; // the driven one; the front one comes first otherwise
@@ -56,7 +63,7 @@ static void stop(void) {
   if (frames > 5 && told++ < 30) {
     char l[180]; snprintf(l, sizeof l, "BikeWheelSpin: spun the back wheel for %d frames, up to %.0f rad/s; from one frame to the next the game left %.0f%% of it", frames, top, 100 * held / (frames - 1)); say(l);
   }
-  back = NULL; wrote = top = held = 0; frames = 0;
+  back = other = NULL; wrote = top = held = 0; frames = 0;
 }
 static void on_spin(const char *name, const char *json, void *ctx) {
   __try {
@@ -64,12 +71,13 @@ static void on_spin(const char *name, const char *json, void *ctx) {
     float want = json ? (float)strtod(json, NULL) : 0;
     if (!(want > 0.5f && want <= 200)) { stop(); return; }
     ULONGLONG now = GetTickCount64(); if (now - last > 250) stop(); last = now;
-    uint8_t *w = back_wheel(); if (!w) { stop(); return; } // looked up each time: a bike can be gone from one frame to the next
-    if (w != back) { stop(); back = w; }
+    uint8_t *w2, *w = back_wheel(&w2); if (!w) { stop(); return; } // looked up each time: a bike can be gone from one frame to the next
+    if (w != back || w2 != other) { stop(); back = w; other = w2; }
     float is = F(w, TURNS);
     if (frames && wrote > 1) held += is / wrote;
     frames++;
     if (is < want) *(float *)(w + TURNS) = want;
+    if (w2 && F(w2, TURNS) < want) *(float *)(w2 + TURNS) = want;
     wrote = is < want ? want : is; if (wrote > top) top = wrote;
   } __except (EXCEPTION_EXECUTE_HANDLER) { back = NULL; frames = 0; }
 }
@@ -101,7 +109,7 @@ __declspec(dllexport) void ViceHookOnLoad(void) {
   if (why) { char l[120]; snprintf(l, sizeof l, "BikeWheelSpin: %s, off", why); say(l); return; }
   ids[0] = subscribe(self, "bikelifevice.spin", on_spin, NULL); ids[1] = subscribe(self, "left_vehicle", on_end, NULL);
   ids[2] = subscribe(self, "player_died", on_end, NULL); ids[3] = subscribe(self, "mods_reloading", on_end, NULL);
-  say(ids[0] ? "BikeWheelSpin 1.2.0: on" : "BikeWheelSpin: could not listen, off");
+  say(ids[0] ? "BikeWheelSpin 1.2.0-test58: on" : "BikeWheelSpin: could not listen, off");
 }
 BOOL WINAPI DllMain(HINSTANCE m, DWORD why, LPVOID r) {
   if (why == DLL_PROCESS_ATTACH) { self = m; DisableThreadLibraryCalls(m); } else if (why == DLL_PROCESS_DETACH && !r) unload();

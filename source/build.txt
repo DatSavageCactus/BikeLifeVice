@@ -3,4 +3,4 @@ python3 -m ziglang cc -target x86_64-windows-gnu -fms-extensions -O2 -shared -s 
 clang --target=x86_64-w64-windows-gnu -fms-extensions -O2 -shared -s -fuse-ld=lld -Wall -o BikeRiderStill.asi bike_rider_still.c
 clang --target=x86_64-w64-windows-gnu -fms-extensions -O2 -shared -s -fuse-ld=lld -Wall -o BikeWheelieSound.asi bike_wheelie_sound.c
 clang --target=x86_64-w64-windows-gnu -fms-extensions -O2 -shared -s -fuse-ld=lld -Wall -o BikeWheelSpin.asi bike_wheel_spin.c
-clang --target=x86_64-w64-windows-gnu -fms-extensions -O2 -shared -s -fuse-ld=lld -Wall -o BikeTailTidy.asi bike_tail_tidy.c
+clang --target=x86_64-w64-windows-gnu -fms-extensions -O2 -shared -s -fuse-ld=lld -Wall -o BikeTailTidy.asi bike_tail_tidy.c # needs bike_tail_tidy_bikes.h beside it

@@ -4,11 +4,14 @@
 local BIKES = {}
 for _, n in ipairs({ "sanchez", "manchez", "enduro", "cliffhanger", "double", "carbonrs", "alvinov1", "lectro", "esskey", "aphid",
   -- off until their plates are done: "nimbe", "ragno". Out for now: "fcr"
-  "sfb1000", "mobilityscooter", "bmx", "crusher", "scorcher", "erode", "cruiser", "lombike" }) do BIKES[n] = true end
+  "sfb1000", "mobilityscooter", "bmx", "crusher", "scorcher", "erode", "cruiser", "lombike", "blazer4" }) do BIKES[n] = true end
 local PEDALS = {} -- no engine to play with
 for _, n in ipairs({ "mobilityscooter", "bmx", "crusher", "scorcher", "erode", "cruiser", "lombike" }) do PEDALS[n] = true end
 -- In case ViceHook doesn't know these by name
-local NEW = { [0x303FCE14BF767611] = "alvinov1", [0xA4E829B7E368EF47] = "nimbe", [0x5CC62112F58B4E42] = "ragno", [0x074C429DDE950BC5] = "sfb1000", [0x3CBD42C50F146E14] = "mobilityscooter" }
+local NEW = { [0x303FCE14BF767611] = "alvinov1", [0xA4E829B7E368EF47] = "nimbe", [0x5CC62112F58B4E42] = "ragno", [0x074C429DDE950BC5] = "sfb1000", [0x3CBD42C50F146E14] = "mobilityscooter", [0xF72D33977C9E3BBB] = "blazer4" }
+-- Four wheels: over bumps and on a slope one of them is often off the ground, so a trick has to be tipped further to count as one
+local QUADS = { blazer4 = true }
+local quad = false
 local on, left, bike, ours, engine = false, 0, nil, false, false
 local STICK = 0.25 -- a trick starts with the stick, as in bike_tricks. A jump or a bump in normal riding is left alone
 local flew, flew_at = 0, nil -- how long it has been in the air
@@ -20,6 +23,7 @@ local function in_wheelie()
   if tostring(b) ~= tostring(bike) then 
     local name = NEW[vh.model_key(b)] or vh.model_name(vh.model_key(b))
     bike, ours, engine = b, BIKES[name] == true, BIKES[name] == true and not PEDALS[name]
+    quad = QUADS[name] == true
   end
   if not ours then return false end
   local r = vh.native("ENTITY::GET_ENTITY_ROTATION", b, 2)
@@ -30,7 +34,7 @@ local function in_wheelie()
   flew_at = t
   if on then return flew < 0.7 or tip > math.rad(65) end -- a hop, or the tail holding the wheel up
   local pad = vh.pad()
-  return not air and pad ~= nil and pad.ly < -STICK
+  return not air and pad ~= nil and pad.ly < -STICK and not (quad and tip < math.rad(20))
 end
 
 -- The clutch. The revs climb and drop on their own, like an engine with nothing to push.
@@ -40,6 +44,10 @@ local revs, was, pulls, before = nil, nil, 0, 0
 -- you are on it: only the sound gets these revs, the engine itself is left alone.
 local tail, loud = false, nil
 vh.on("bikelifevice.tail", function(_, v) tail = v == true or v == 1 end)
+-- With both his hands on the road, or standing up on two wheels, there is nobody on the throttle: no revs from it either and
+-- no prespinning. bike_rider says so every frame. (Just riding, the engine is quiet as bike_tricks keeps the throttle from the game.)
+local hands_off = 0
+vh.on("bikelifevice.hands_off", function() hands_off = 3 end)
 local function tail_sound(pad)
   if not (tail and pad and pad.rt > 0.06) then
     if loud then loud = nil; vh.emit("bikelifevice.revs", 0) end
@@ -53,7 +61,7 @@ local function tail_sound(pad)
   vh.emit("bikelifevice.revs", loud)
 end
 local function clutch()
-  local pad = on and engine and bike and vh.pad()
+  local pad = on and engine and bike and hands_off <= 0 and vh.pad()
   local need = revs and 0.06 or 0.12
   if not pad or pad.lt <= need or pad.rt <= need then
     if revs and pulls <= 5 then vh.log(string.format("bike_sound: clutch out, revs were at %.0f, the game had them at %.0f", revs * 9.549, before * 9.549)) end
@@ -100,6 +108,7 @@ local function prespin()
   local r = pad and vh.native("ENTITY::GET_ENTITY_ROTATION", bike, 2)
   local at = pad and vh.native("ENTITY::GET_ENTITY_COORDS", bike, false)
   local ready = false
+  local gas = pad and hands_off <= 0 and pad.rt or 0
   if r and at then
     local tip = math.atan(math.sin(r.x), math.cos(r.x) * math.cos(r.y))
     -- How fast it goes the way it points, from where it was a frame ago: ViceHook's Lua can't call the native for speed on a bike.
@@ -113,16 +122,17 @@ local function prespin()
     local up = tip < -math.rad(8) and not vh.native("VEHICLE::IS_VEHICLE_ON_ALL_WHEELS", bike)
     local back = along < -0.4 and tip < math.rad(12)
     if up and since <= 0 and (pad.ly < STICK or vh.native("ENTITY::IS_ENTITY_IN_AIR", bike)) then up = false end -- nose down over a bump or in a jump
+    if up and since <= 0 and quad and tip > -math.rad(15) then up = false end
     since = up and 1 or math.max(0, since - dt) -- how much longer it still counts as coming out of the stoppie
     if since > 0 and back then since = 1 end
-    if spinning and catch == 0 and tip >= math.rad(8) and pad.rt > 0.06 then catch, slip = 1.2, spin end -- into the wheelie with it
+    if spinning and catch == 0 and tip >= math.rad(8) and gas > 0.06 then catch, slip = 1.2, spin end -- into the wheelie with it
     if tip < math.rad(8) then catch = 0 end
     ready = up or (since > 0 and (back or vh.native("ENTITY::IS_ENTITY_IN_AIR", bike)))
   else
     since, place, along, catch = 0, nil, 0, 0
   end
   if ready then
-    spin = pad.rt > spin and math.min(pad.rt, spin + 2 * dt) or math.max(pad.rt, spin - dt)
+    spin = gas > spin and math.min(gas, spin + 2 * dt) or math.max(gas, spin - dt)
   else
     spin = 0
   end
@@ -155,6 +165,7 @@ vh.on_frame(function()
   if in_wheelie() then left = 12 else left = left - 1 end -- a few frames more, so a bump doesn't switch it
   local now = left > 0
   if now ~= on then on = now; vh.emit("bikelifevice.wheelie", on) end
+  hands_off = math.max(0, hands_off - 1)
   clutch()
   if not broken then -- a mistake in here must not take the rest of the sound with it
     local fine, why = pcall(prespin)

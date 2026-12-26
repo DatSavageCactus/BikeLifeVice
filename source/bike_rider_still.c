@@ -1,5 +1,5 @@
-// BikeRiderStill 1.2.0 by DatSavageCactus, part of BikeLifeVice (GTA VI 1.0.2.1, ViceHook 0.28.1 or newer)
-// Copyright (c) 2026 DatSavageCactus. All rights reserved. No edits or re-uploads without permission: see LICENSE.
+// BikeRiderStill 0.8-test by DatSavageCactus, part of BikeLifeVice (GTA VI 1.0.2.1, ViceHook 0.28.1 or newer, also 0.33 and 0.34)
+// Copyright (c) 2026 DatSavageCactus. All rights reserved. No edits or re-uploads without permission.
 //
 // The game keeps moving the rider about on the bike, and near vertical it does so fast. bike_rider can only see that a
 // frame late, so a trick pose shook. This holds the game's own part of his pose still while a trick is on, in the same
@@ -18,8 +18,13 @@
 // trick came before it had seen enough, his watch was left behind. So what it learned is remembered here, per outfit, also
 // for the next time the game starts, and given back to it when it has nothing (bikelifevice.watch).
 //
+// Around his shoulders sit small bones that shape his skin and his shirt. The game sets them for the way it holds his arms
+// itself, so with his arms put elsewhere the skin came through the shirt. While he is left alone (bikelifevice.arms) this
+// notes how they sit for each way he holds his arms. In a trick they get what goes with where his arms really are.
+//
 // How: ViceHook's code that turns bones asks the game for each bone's own place through a pointer. This stands in that
-// pointer. Nothing of the game's code is changed. BikeRiderCloth gives his loose clothes a copy of the pose; the same
+// pointer. Whose skeleton is being worked out is read from the game's own pose function, which is always the caller, so
+// nothing of how ViceHook keeps its list matters (0.33 changed that). Nothing of the game's code is changed. BikeRiderCloth gives his loose clothes a copy of the pose; the same
 // is done to that copy. If anything doesn't look as expected it stays off, and bike_rider does without.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -36,7 +41,7 @@ typedef void (*Handler)(const char *, const char *, void *);
 typedef uint64_t (MS *Local)(float *, const uint8_t *, const uint8_t *, const uint8_t *);
 typedef void (MS *Fill)(void *, void *, const uint8_t *, const uint8_t **);
 static HMODULE self; static uint8_t *game; static void (*say)(const char *);
-static int (*subscribe)(HMODULE, const char *, Handler, void *); static BOOL (*unsubscribe)(int); static BOOL (*emit)(const char *, const char *); static int ids[6];
+static int (*subscribe)(HMODULE, const char *, Handler, void *); static BOOL (*unsubscribe)(int); static BOOL (*emit)(const char *, const char *); static int ids[7];
 static void (*n_init)(uint64_t); static uint64_t *(*n_call)(void); static void *(*pattern)(const char *, int *);
 static void *(*ent_ptr)(const Ent *); static uint8_t *(*ent_skel)(void *); static int (*ent_bone)(void *, uint32_t);
 #define P(p, o) (*(uint8_t **)((uint8_t *)(p) + (o)))
@@ -54,7 +59,7 @@ typedef struct {
 static Bone bones[MAXB]; static int nbones; static const uint8_t *key_low, *key_high;
 static uint8_t *volatile skel; static volatile LONG active; static volatile float weight; static volatile double heard;
 static double looked; static float far_, turned_; static double since; static int told, said_ok; static volatile LONG used;
-static Local volatile *place_at; static Local o_local; static uint32_t tls_index, tls_offset; static const char *off_why;
+static Local volatile *place_at; static Local o_local; static volatile int back_at; static volatile LONG lost; static const uint8_t *came_from; static const char *off_why;
 static uint32_t foot_tag[2]; static int can_root; static float first_q[4], first_p[3], first_turn, first_far; static int first_n; static const uint8_t *keys; static int nkeys, up_at; // up_at: where a bone's line has its parent, 0 = not known
 static volatile int pushing; static volatile float push[2][3]; static float hips_at[3]; static volatile int hips_n; static int most;
 static float feet_at[2][7]; static volatile int feet_n; // where the game itself has his feet, on him as a whole
@@ -118,12 +123,166 @@ static void to_root(Bone *b, int which, float *out, float w, float still_there, 
   turn(iu, v, v); for (int c = 0; c < 3; c++) out[4 + c] += v[c];
 }
 
+// ---- the small bones around his shoulders
+enum { SMALL = 160, NOTES = 80, ALL = 4096 };
+typedef struct { float up[4], collar[4], fore[4]; } Arm; // how an arm is held: each bone as seen from the one it hangs from
+typedef struct { Arm arm; float v[SMALL][7]; } Note;     // and how the small bones sit then: turn, place
+typedef struct {
+  int up, collar, fore, n; int16_t bone[SMALL]; int notes; Note note[NOTES]; // what was noted
+  float to[2][SMALL][7]; float much[2]; volatile int now; float near_, least; // where they go in this trick, and how much of it
+} Side;
+static Side sides[2]; static uint8_t *arm_skel; static int arm_all; static uint32_t arm_kind; static volatile int arm_on; static int arm_broken;
+static struct { const uint8_t *from, *to; int first; } arm_part[48]; static int arm_parts;
+static uint8_t small_of[ALL], small_side[ALL]; // for each bone: 0, or 1 + its place in the list of that side
+static double heard_last;
+
+typedef struct { const uint8_t *own; const int16_t *slot, *parent; int n; } Pose;
+static int pose_of(uint8_t *sk, Pose *o) {
+  uint8_t *m = P(sk, 0); int n = (int)U32(sk, 0x1d4), k = (int)U32(sk, 0x1d8);
+  if (!ok(m) || n < 2 || n >= ALL || k < 2 || k >= ALL) return 0;
+  o->own = m; o->slot = (int16_t *)(m + k * 0x60 + 0x30); o->parent = o->slot + n; o->n = n; return 1;
+}
+static const float *own_of(const Pose *o, int i) { return i >= 0 && i < o->n && o->slot[i] >= 0 && o->slot[i] < o->n ? (const float *)(o->own + o->slot[i] * 0x30) : NULL; }
+static float apart(const float *a, const float *b) { float c = fabsf(a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3]); return 2 * acosf(c < 1 ? c : 1) * 57.29578f; }
+static float differ(const Arm *a, const Arm *b) { // in degrees. The elbow matters little up here
+  float u = apart(a->up, b->up), c = apart(a->collar, b->collar), f = 0.3f * apart(a->fore, b->fore); return sqrtf(u*u + c*c + f*f);
+}
+static int arm_of(const Pose *o, const Side *s, Arm *a) {
+  const float *u = own_of(o, s->up), *c = own_of(o, s->collar), *f = own_of(o, s->fore); if (!u || !c || !f) return 0;
+  memcpy(a->up, u, 16); memcpy(a->collar, c, 16); memcpy(a->fore, f, 16);
+  return fine(a->up, u + 4) && fine(a->collar, c + 4) && fine(a->fore, f + 4);
+}
+static uint32_t tag_of(const char *n);
+// Which bones they are: all that hang from his collarbone and upper arm, and what sits next to those on his chest and back.
+static int arms_find(void *ent, uint8_t *sk) {
+  Pose o; if (!pose_of(sk, &o)) return 0;
+  int c[2] = { ent_bone(ent, tag_of("SKEL_L_CLAVICLE")), ent_bone(ent, tag_of("SKEL_R_CLAVICLE")) };
+  uint32_t kind = 2166136261u; for (int i = 0; i < o.n; i++) kind = (kind ^ (uint16_t)o.parent[i]) * 16777619u;
+  for (int s = 0; s < 2; s++) { // someone else, or other clothes: other small bones
+    const float *u = own_of(&o, ent_bone(ent, tag_of(s ? "SKEL_R_FOREARM" : "SKEL_L_FOREARM"))); if (!u || c[s] <= 0) return 0;
+    kind = (kind ^ (uint32_t)(int)lroundf(u[4] * 2000)) * 16777619u;
+  }
+  int parts = (int)U32(sk, 0x14), first = 0; if (parts < 1 || parts > 48) return 0;
+  arm_on = 0; arm_parts = 0;
+  for (int p = 0; p < parts; p++) {
+    uint8_t *part = P(sk, 0x18 + p * 8); if (!ok(part)) return 0;
+    int n = *(uint16_t *)(part + 0x6c); uint8_t *k = P(part, 0x28);
+    if (n && ok(k)) { arm_part[arm_parts].from = k; arm_part[arm_parts].to = k + n * 0x50; arm_part[arm_parts++].first = first; }
+    first += n;
+  }
+  if (first != o.n) return 0;
+  arm_skel = sk; arm_all = o.n; if (kind == arm_kind) return 1; // the same man in the same clothes: what was noted still goes
+  memset(small_of, 0, sizeof small_of);
+  for (int s = 0; s < 2; s++) {
+    Side *d = &sides[s]; d->n = d->notes = 0; d->collar = c[s];
+    d->up = ent_bone(ent, tag_of(s ? "SKEL_R_UPPERARM" : "SKEL_L_UPPERARM")); d->fore = ent_bone(ent, tag_of(s ? "SKEL_R_FOREARM" : "SKEL_L_FOREARM"));
+    int chest[3], x = c[s]; for (int i = 0; i < 3; i++) chest[i] = x = x > 0 ? o.parent[x] : -1;
+    float side = own_of(&o, c[s])[6];
+    for (int i = 1; i < o.n && d->n < SMALL; i++) {
+      if (i == d->up || i == d->collar) continue;
+      int take = 0;
+      for (int u = o.parent[i], k = 0; u > 0 && k < 12; u = o.parent[u], k++) { if (u == d->fore || i == d->fore) break; if (u == d->collar) { take = 1; break; } }
+      const float *v = own_of(&o, i);
+      if (!take && v && (o.parent[i] == chest[0] || o.parent[i] == chest[1] || o.parent[i] == chest[2])) {
+        take = v[6] * side > 0 && fabsf(v[6]) > 0.06f; // well to his side
+        for (int j = i + 1; take && j < o.n; j++) if (o.parent[j] == i) take = 0; // with nothing hanging from it
+      }
+      if (take) { small_of[i] = (uint8_t)(d->n + 1); small_side[i] = (uint8_t)s; d->bone[d->n++] = (int16_t)i; }
+    }
+  }
+  arm_kind = kind; char l[160]; static int n; if (n++ < 6) { snprintf(l, sizeof l, "BikeRiderStill: %d and %d small bones around his shoulders, of %d in %d parts", sides[0].n, sides[1].n, o.n, parts); say(l); }
+  return 1;
+}
+// While he is left alone: is this a way of holding his arms that wasn't noted yet?
+static void on_arms(const char *name, const char *json, void *ctx) {
+  if (arm_broken || active || now_s() - heard_last < 1) return;
+  __try {
+    n_init(0x6471f11ff69d8a77ull); uint64_t *q = n_call(); Ent e = { q[0], q[1] }; if (!e.a && !e.b) return; // PLAYER_PED_ID
+    void *ent = ent_ptr(&e); uint8_t *sk = ok(ent) ? ent_skel(ent) : NULL; if (!ok(sk)) return;
+    if (sk != arm_skel || (int)U32(sk, 0x1d4) != arm_all) { if (!arms_find(ent, sk)) { arm_skel = NULL; arm_on = 0; static int n; if (n++ < 2) say("BikeRiderStill: the bones around his shoulders weren't found (yet)"); return; } }
+    Pose o; if (!pose_of(sk, &o)) return;
+    for (int s = 0; s < 2; s++) {
+      Side *d = &sides[s]; static Note t; Arm again; if (!arm_of(&o, d, &t.arm)) continue;
+      float least = 1e9f; for (int i = 0; i < d->notes; i++) { float x = differ(&d->note[i].arm, &t.arm); if (x < least) least = x; }
+      if (least < 7) continue;
+      int good = 1; for (int i = 0; i < d->n && good; i++) { const float *v = own_of(&o, d->bone[i]); good = v && fine(v, v + 4); if (good) memcpy(t.v[i], v, 28); }
+      if (!good || !arm_of(&o, d, &again) || memcmp(&again, &t.arm, sizeof again)) continue; // he moved on meanwhile
+      int at = d->notes;
+      if (at == NOTES) { // full: one of the two that are most alike goes, if they are more alike than this one is to any
+        float close = least; at = -1;
+        for (int i = 0; i < NOTES; i++) for (int j = i + 1; j < NOTES; j++) { float x = differ(&d->note[i].arm, &d->note[j].arm); if (x < close) { close = x; at = j; } }
+        if (at < 0) continue;
+      } else d->notes++;
+      d->note[at] = t;
+    }
+    arm_on = sides[0].notes > 0 && sides[1].notes > 0;
+  } __except (EXCEPTION_EXECUTE_HANDLER) { arm_on = 0; arm_broken = 1; say("BikeRiderStill: a fault with the bones around his shoulders, those are left alone"); }
+}
+// In a trick, every frame: what goes with his arms as they are now, from all that was noted, what is most alike counting
+// most. The way the game holds his arms at this moment is one of those too, so without anything better nothing changes.
+static const float *game_has(int index);
+static void arms_aim(void) {
+  if (arm_broken || !arm_on || arm_skel != skel) return;
+  __try {
+    Pose o; if (!pose_of(skel, &o) || o.n != arm_all) return;
+    for (int s = 0; s < 2; s++) {
+      Side *d = &sides[s]; Arm a, g; int to = !d->now; const float *u = game_has(d->up), *c = game_has(d->collar), *f = game_has(d->fore);
+      if (!u || !c || !f || !arm_of(&o, d, &a)) { d->much[to] = 0; d->now = to; continue; }
+      memcpy(g.up, u, 16); memcpy(g.collar, c, 16); memcpy(g.fore, f, 16);
+      float x[NOTES], own = differ(&a, &g), least = own, all = 0, near_ = 1e9f;
+      for (int i = 0; i < d->notes; i++) { x[i] = differ(&d->note[i].arm, &a); if (x[i] < near_) near_ = x[i]; }
+      if (near_ < least) least = near_;
+      memset(d->to[to], 0, sizeof d->to[to]); int first = -1;
+      for (int i = 0; i < d->notes; i++) {
+        float w = expf((least * least - x[i] * x[i]) / 200); if (w < 0.002f) continue; // 10 degrees further counts for about half
+        if (first < 0) first = i; all += w;
+        for (int b = 0; b < d->n; b++) {
+          const float *v = d->note[i].v[b], *r = d->note[first].v[b]; float *t = d->to[to][b], k = v[0]*r[0] + v[1]*r[1] + v[2]*r[2] + v[3]*r[3] < 0 ? -w : w;
+          for (int j = 0; j < 4; j++) t[j] += v[j] * k; for (int j = 4; j < 7; j++) t[j] += v[j] * w;
+        }
+      }
+      if (all > 0) for (int b = 0; b < d->n; b++) {
+        float *t = d->to[to][b], l = sqrtf(t[0]*t[0] + t[1]*t[1] + t[2]*t[2] + t[3]*t[3]); if (l < 1e-4f) { all = 0; break; }
+        for (int j = 0; j < 4; j++) t[j] /= l; for (int j = 4; j < 7; j++) t[j] /= all;
+      }
+      d->much[to] = all > 0 ? all / (all + expf((least * least - own * own) / 200)) : 0;
+      MemoryBarrier(); d->now = to; if (own > d->least) { d->least = own; d->near_ = near_; }
+    }
+  } __except (EXCEPTION_EXECUTE_HANDLER) { arm_on = 0; arm_broken = 1; say("BikeRiderStill: a fault with the bones around his shoulders, those are left alone"); }
+}
+static int small_bone(const uint8_t *key) { // which bone this line is of, if it is one of them
+  if (arm_on) for (int p = 0; p < arm_parts; p++) if (key >= arm_part[p].from && key < arm_part[p].to) {
+    int i = arm_part[p].first + (int)((key - arm_part[p].from) / 0x50); return i > 0 && i < arm_all && small_of[i] ? i : 0; }
+  return 0;
+}
+static void small_goes(int i, float *q, float *p, float w) { // turn and place as the game has them, on to where they go
+  const Side *d = &sides[small_side[i]]; int now = d->now; const float *t = d->to[now][small_of[i] - 1]; w *= d->much[now];
+  if (!(w > 0) || (q && !fine(q, t + 4))) return;
+  if (q) toward(q, t, w, q); if (p) for (int c = 0; c < 3; c++) p[c] += (t[4 + c] - p[c]) * w;
+}
+
+// Is it his skeleton that is being worked out? The game's pose function called ViceHook, and ViceHook called this. So the
+// address it goes back to is a little further up the stack, always equally far, and next to it is what it works on:
+// the place of the bones it writes (0x78), which every skeleton has its own of, and the animation (0x80).
+static int is_his(const uint8_t *here, const uint8_t *vals) {
+  int o = back_at;
+  if (!o || P(here, o) != came_from || P(here, o + 8 + 0x80) != vals) {
+    for (o = 8; o < 0x600; o += 8) if (P(here, o) == came_from && P(here, o + 8 + 0x80) == vals) break;
+    if (o >= 0x600) { lost++; return 0; }
+    back_at = o;
+  }
+  int his = 0; __try { his = P(here, o + 8 + 0x78) == P(skel, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+  return his;
+}
+
 // One bone, as the game wants it: out is a turn (4), a place (at 4) and a size (at 8).
 static uint64_t MS h_local(float *out, const uint8_t *vals, const uint8_t *entry, const uint8_t *key) {
   uint64_t r = o_local(out, vals, entry, key);
-  if (!active || key < key_low || key > key_high) return r;
-  uint8_t **tls = (uint8_t **)__readgsqword(0x58); // whose skeleton is being worked out: ViceHook has it at hand
-  if (*(uint8_t **)(tls[tls_index] + tls_offset) != skel) return r;
+  if (!active) return r;
+  int small = small_bone(key);
+  if (!small && (key < key_low || key > key_high)) return r;
+  if (!is_his(__builtin_frame_address(0), vals)) return r;
+  if (small) { float w = hold_now(now_s()); if (w > 0 && arm_skel == skel) small_goes(small, out, out + 4, w); return r; }
   for (int i = 0; i < nbones; i++) {
     Bone *b = &bones[i]; if (b->key != key) continue;
     if (!fine(out, out + 4)) return r;
@@ -159,6 +318,20 @@ static uint64_t MS h_local(float *out, const uint8_t *vals, const uint8_t *entry
   }
   return r;
 }
+// The small bones around his shoulders in the pose his clothes get. Only those that share their slot with no other bone.
+static void small_clothes(const uint8_t *t, const uint8_t *vals, int count, float w) {
+  static uint8_t many[2][0x8000]; static SRWLOCK one = SRWLOCK_INIT; AcquireSRWLockExclusive(&one);
+  __try {
+    memset(many, 0, sizeof many);
+    for (int i = 0; i < count; i++) for (int f = 0; f < 2; f++) { uint16_t e; memcpy(&e, t + HEAD + i * ENTRY + (f ? MOVE : ROT), 2); uint8_t *m = &many[f][e & 0x7fff]; if (*m < 2) ++*m; }
+    for (int s = 0; s < 2; s++) for (int j = 0; j < sides[s].n; j++) {
+      int i = sides[s].bone[j]; uint16_t e[2]; memcpy(&e[0], t + HEAD + i * ENTRY + ROT, 2); memcpy(&e[1], t + HEAD + i * ENTRY + MOVE, 2);
+      float *q = (float *)(vals + (e[0] & 0x7fffu) * 4u), *p = (float *)(vals + (e[1] & 0x7fffu) * 4u); float z[4] = { 0, 0, 0, 1 };
+      if (many[0][e[0] & 0x7fff] == 1) small_goes(i, q, NULL, w);
+      if (many[1][e[1] & 0x7fff] == 1 && fine(z, p)) small_goes(i, NULL, p, w);
+    }
+  } __finally { ReleaseSRWLockExclusive(&one); }
+}
 // His clothes: BikeRiderCloth's own copy of the pose, with what bike_rider set on it already. A bone that was set has a
 // slot of its own there, so nothing else changes with it.
 static void MS h_fill(void *box, void *sk, const uint8_t *vals, const uint8_t **ref) {
@@ -176,6 +349,7 @@ static void MS h_fill(void *box, void *sk, const uint8_t *vals, const uint8_t **
         v = (float *)(vals + (e[1] & 0x7fffu) * 4u); float z[4] = { 0, 0, 0, 1 };
         if (alone[1] && fine(z, v)) for (int c = 0; c < 3; c++) v[c] += b->op[c] - b->lp[c];
       }
+      if (w > 0 && arm_on && arm_skel == skel && count == arm_all) small_clothes(t, vals, count, w);
       clothes++;
     } __except (EXCEPTION_EXECUTE_HANDLER) { }
   }
@@ -194,6 +368,7 @@ static void list(void) {
     for (int f = 0; f < 5; f++) for (int j = 0; j < 3; j++) { snprintf(n, sizeof n, "SKEL_%c_FINGER%d%d", s ? 'R' : 'L', f, j); add(n); }
   }
 }
+static const float *game_has(int index) { for (int i = 0; i < nbones; i++) if (bones[i].index == index && bones[i].key) return bones[i].n ? bones[i].lq : NULL; return NULL; }
 // Who he is, and where his bones are. On the script thread. Null, or what is wrong.
 static const char *find_him(void) {
   n_init(0x6471f11ff69d8a77ull); uint64_t *q = n_call(); Ent e = { q[0], q[1] }; if (!e.a && !e.b) return "no rider"; // PLAYER_PED_ID
@@ -246,6 +421,12 @@ static uint8_t *cloth_plugin(void) { // BikeRiderCloth 1.1.2, or null
   if (f - b != 0x1db0 || U32(pe, 8) != 0xb3817e07 || U32(pe, 0x50) != 0x1d000) return NULL;
   return b;
 }
+// It leaves his watch where it is when that is more than 1.5 m from his wrist. In the two hand drag his hand is that far from
+// the bars, so the watch hung over them. Further is fine here: the number is only used for that.
+static void watch_reach(uint8_t *b) {
+  float *far_most = (float *)(b + 0x120f0); DWORD was; if (*far_most != 1.5f) return;
+  if (VirtualProtect(far_most, 4, PAGE_READWRITE, &was)) { *far_most = 3.0f; VirtualProtect(far_most, 4, was, &was); }
+}
 static Fill volatile *cloth_pointer(void) { uint8_t *b = cloth_plugin(); return b ? (Fill volatile *)(b + 0x180f0) : NULL; } // where it keeps the game's own function
 // Where a watch goes, as BikeRiderCloth has it: the bone of his arm, the watch's own bone, how often seen, known or not, then
 // its turn and place on that arm. All = how many bones he has with all he wears: another outfit, another number.
@@ -284,6 +465,7 @@ static void on_watch(const char *name, const char *json, void *ctx) {
   static int broken, told_[3]; if (broken) return;
   __try {
     uint8_t *b = cloth_plugin(); if (!b) return;
+    watch_reach(b);
     if (!kept_read) { kept_read = 1; kept_load(); }
     PSRWLOCK l = (PSRWLOCK)(b + 0x18b48); int r = 0; AcquireSRWLockExclusive(l);
     __try { r = watch_look(b); } __except (EXCEPTION_EXECUTE_HANDLER) { broken = 1; }
@@ -317,11 +499,16 @@ static const char *stand_in(void) {
   uint8_t *s = c + 5 + *(int32_t *)(c + 1); if (s == local) return "wait"; // ViceHook isn't in there yet
   if (s[0] != 0x48 || s[1] != 0xb8 || s[10] != 0xff || s[11] != 0xe0) return "ViceHook's way in has changed";
   uint8_t *d = *(uint8_t **)(s + 2);
-  static const uint8_t A[21] = { 0x48,0x89,0x5c,0x24,0x08,0x57,0x48,0x81,0xec,0x80,0,0,0,0x49,0x8b,0xf9,0x48,0x8b,0xd9,0xff,0x15 };
-  static const uint8_t B[9] = { 0x65,0x48,0x8b,0x04,0x25,0x58,0,0,0 }, C[8] = { 0x48,0x8b,0x04,0xd0,0x48,0x8b,0x14,0x01 };
-  if (memcmp(d, A, 21) || d[25] != 0x8b || d[26] != 0x15 || memcmp(d + 31, B, 9) || d[40] != 0xb9 || memcmp(d + 45, C, 8)) return "ViceHook has changed";
-  Local volatile *at = (Local volatile *)(d + 25 + *(int32_t *)(d + 21));
-  tls_index = *(uint32_t *)(d + 31 + *(int32_t *)(d + 27)); tls_offset = U32(d, 41);
+  uint8_t *v = (uint8_t *)GetModuleHandleA("ViceHook.dll"), *end = v ? v + U32(v + U32(v, 0x3c), 0x50) : NULL;
+  if (!v || d < v || d + 0x80 > end) return "someone else is in ViceHook's place";
+  Local volatile *at = NULL; // the first thing it does is call the game's own function, through its pointer
+  for (int i = 0; i < 0x40 && !at; i++) {
+    int n = d[i] == 0xff && d[i + 1] == 0x15 ? 6 : d[i] == 0x48 && d[i + 1] == 0x8b && d[i + 2] == 0x05 ? 7 : 0; if (!n) continue;
+    uint8_t *to = d + i + n + *(int32_t *)(d + i + n - 4); if (to < v || to + 8 > end || ((uintptr_t)to & 7)) continue;
+    if (*(uint8_t **)to == local || *(uint8_t **)to == (uint8_t *)h_local) at = (Local volatile *)to;
+  }
+  if (!at) return "ViceHook has changed";
+  came_from = pass + 0x256;
   if (*at != (Local)local) return *at == h_local ? NULL : "someone else stands there";
   o_local = *at; MemoryBarrier(); *at = h_local; place_at = at;
   return NULL;
@@ -331,7 +518,12 @@ static void stop(void) {
     double t = now_s() - since; char l[360];
     if (t > 0.5) { told++; snprintf(l, sizeof l, "BikeRiderStill: held him still for %.1f s, %ld times a bone, clothes %ld times; meanwhile the game moved a bone up to %.0f cm and %.0f degrees (bone %d of the list) and rocked all of him %.0f cm and %.0f degrees; hips %s", t, (long)used, (long)clothes, sqrtf(far_) * 100, turned_ * 57.29578f, most, sqrtf(first_far) * 100, first_turn * 57.29578f, pushing ? "held against that" : "NOT held against that"); say(l); }
   }
-  active = 0; weight = 0; since = 0; pushing = 0; hips_n = 0; feet_n = 0; first_n = 0; first_turn = first_far = 0; far_ = turned_ = 0; used = clothes = 0; for (int i = 0; i < nbones; i++) bones[i].n = bones[i].rooted = 0;
+  if (since && lost && !used) { static int n; if (n++ < 3) say("BikeRiderStill: couldn't tell whose bones were worked out, so he wasn't held"); }
+  if (since && sides[0].least > 0 && told < 40) {
+    char l[200]; snprintf(l, sizeof l, "BikeRiderStill: around his shoulders: %d and %d bones, %d and %d ways noted; furthest from the game's own %.0f and %.0f degrees, from the nearest noted then %.0f and %.0f",
+      sides[0].n, sides[1].n, sides[0].notes, sides[1].notes, sides[0].least, sides[1].least, sides[0].near_, sides[1].near_); say(l); }
+  sides[0].least = sides[1].least = 0; sides[0].much[0] = sides[0].much[1] = sides[1].much[0] = sides[1].much[1] = 0; if (active) heard_last = now_s();
+  active = 0; weight = 0; since = 0; lost = 0; pushing = 0; hips_n = 0; feet_n = 0; first_n = 0; first_turn = first_far = 0; far_ = turned_ = 0; used = clothes = 0; for (int i = 0; i < nbones; i++) bones[i].n = bones[i].rooted = 0;
 }
 static void on_still(const char *name, const char *json, void *ctx) {
   __try {
@@ -348,6 +540,7 @@ static void on_still(const char *name, const char *json, void *ctx) {
       dress();
     }
     if (!active) { since = t; for (int i = 0; i < nbones; i++) bones[i].n = 0; }
+    arms_aim();
     weight = w; heard = t; MemoryBarrier(); active = 1;
     if (hips_n > 1 && !pushing) { char l[80]; snprintf(l, sizeof l, "\"%.4f %.4f %.4f\"", hips_at[0], hips_at[1], hips_at[2]); emit("bikelifevice.still_hips", l); }
     if (feet_n == 3) { // his feet stay with a bicycle's pedals: bike_rider puts them there
@@ -374,7 +567,7 @@ static void unload(void) {
   if (place_at && *place_at == h_local) *place_at = o_local;
   __try { Fill volatile *at = fill_at ? cloth_pointer() : NULL; if (at && *at == h_fill) *at = o_fill; } __except (EXCEPTION_EXECUTE_HANDLER) { }
   place_at = NULL; fill_at = NULL;
-  for (int i = 0; i < 6; i++) if (ids[i]) { unsubscribe(ids[i]); ids[i] = 0; }
+  for (int i = 0; i < 7; i++) if (ids[i]) { unsubscribe(ids[i]); ids[i] = 0; }
 }
 static const uint8_t B_PTR[10] = {0x56,0x48,0x83,0xec,0x20,0xe8,0x86,0x8f,0x1c,0xfb}, B_SKEL[10] = {0x56,0x48,0x83,0xec,0x20,0x48,0x89,0xce,0xe8,0x43}, B_BONE[10] = {0x56,0x57,0x48,0x83,0xec,0x28,0x48,0x85,0xc9,0x74};
 static const char *look_up(void) {
@@ -395,7 +588,8 @@ __declspec(dllexport) void ViceHookOnLoad(void) {
   ids[2] = subscribe(self, "player_died", on_end, NULL); ids[3] = subscribe(self, "mods_reloading", on_end, NULL);
   ids[4] = subscribe(self, "bikelifevice.still_push", on_push, NULL);
   ids[5] = subscribe(self, "bikelifevice.watch", on_watch, NULL);
-  say(ids[0] ? "BikeRiderStill 1.2.0: on" : "BikeRiderStill: could not listen, off");
+  ids[6] = subscribe(self, "bikelifevice.arms", on_arms, NULL);
+  say(ids[0] ? "BikeRiderStill 0.8-test: on" : "BikeRiderStill: could not listen, off");
 }
 #ifndef TESTING
 BOOL WINAPI DllMain(HINSTANCE m, DWORD why, LPVOID r) {

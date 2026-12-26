@@ -1,4 +1,5 @@
-// BikeTailTidy 1.2.0 by DatSavageCactus: a tail tidy for the Double-T (GTA VI 1.0.2.1, ViceHook 0.28.1 or newer)
+// BikeTailTidy 1.3.0-test5 by DatSavageCactus: tail tidies for the Double-T, Carbon RS, Lectro, Alvino V1, Cliffhanger and
+// FCR 1000 (GTA VI 1.0.2.1, ViceHook 0.28.1 or newer)
 // Copyright (c) 2026 DatSavageCactus. All rights reserved. No edits or re-uploads without permission: see LICENSE.
 //
 // The bike's plate holder hangs on two bones that move nothing else, and the plate, its lamp and the rear blinkers hang
@@ -6,6 +7,7 @@
 // blinkers their new places. No game file changes.
 // Only a Double-T with the mod shop's "Street Plate Position" gets it, which bike_tidy renames. The game puts a fitted
 // part's bones behind the bike's own, so that part is found there, and its own holder is shrunk away too.
+// The other bikes work the same way from the tables in bike_tail_tidy_bikes.h: one mod shop option each, see KINDS.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
@@ -137,7 +139,92 @@ static void undo(uint8_t *sk, const Bike *b) {
     Mtx m = *g; hang(u, own->q, own->p, &m); for (int i = 0; i < 3; i++) m.s[i] = u->s[i] * own->s[i]; set(g, &m);
   }
 }
-static int big(uint8_t *sk) { return ok(sk) && U32(sk, 0x1d4) >= BONES && U32(sk, 0x1d4) <= 4000; }
+
+// The other bikes. Each has one mod shop option that becomes its tidy; without that option nothing on it is touched.
+typedef struct { int bone, up; uint32_t name; float q[4], p[3], size; } Put; // size 0: shrunk away
+typedef struct {
+  const char *title; int bones, hang; uint32_t hang_name; // everything is placed on the bone `hang`
+  struct { uint32_t name; float p[3]; } mark[2];          // two bones and their places, to tell the bike by
+  const Put *stock; int n_stock;
+  struct { uint32_t root; const Put *put; int n; } part[2]; int n_parts, key; // the option's own pieces; `key` is only in that option
+} Kind;
+#include "bike_tail_tidy_bikes.h"
+enum { NK = sizeof KINDS / sizeof *KINDS };
+static Known kinds[4096]; // the same for these bikes: is = place in KINDS + 1
+static int same_bones(uint8_t *d, const Put *t, int n) { // whether every bone in the table is where the table says
+  int c = *(uint16_t *)(d + 0x6c); uint8_t *r = P(d, 0x28); if (n && !ok(r)) return 0;
+  for (int i = 0; i < n; i++) if (t[i].bone >= c || U32(r + 0x50*t[i].bone, 0x1c) != t[i].name) return 0;
+  return 1;
+}
+static int is_kind(uint8_t *d, const Kind *k) {
+  uint8_t *r = P(d, 0x28);
+  if (*(uint16_t *)(d + 0x6c) != k->bones || !ok(r) || U32(r + 0x50*k->hang, 0x1c) != k->hang_name || !same_bones(d, k->stock, k->n_stock)) return 0;
+  for (int m = 0; m < 2; m++) {
+    int i = 0; while (i < k->bones && U32(r + 0x50*i, 0x1c) != k->mark[m].name) i++; if (i == k->bones) return 0;
+    const float *p = (float *)(r + 0x50*i + 0x10); for (int a = 0; a < 3; a++) if (!(fabsf(p[a] - k->mark[m].p[a]) < 0.005f)) return 0;
+  }
+  return 1;
+}
+static const Kind *kind_of(uint8_t *sk, ULONGLONG now) {
+  uint8_t *d = P(sk, 0x18); if (!ok(d)) return NULL;
+  Known *k = &kinds[((uint64_t)d >> 4) * 0x9E3779B97F4A7C15ull >> 52];
+  if (k->data == d && now - k->when < 3000) {
+    int is = k->is; if (!is) return NULL;
+    const Kind *b = &KINDS[is - 1]; uint8_t *r = P(d, 0x28); // still the same bike there?
+    if (*(uint16_t *)(d + 0x6c) == b->bones && ok(r) && U32(r + 0x50*b->hang, 0x1c) == b->hang_name && same_bones(d, b->stock, b->n_stock)) return b;
+  }
+  int is = 0; for (int i = 0; i < NK && !is; i++) if (is_kind(d, &KINDS[i])) is = i + 1;
+  k->data = NULL; k->is = is; k->when = now; MemoryBarrier(); k->data = d;
+  return is ? &KINDS[is - 1] : NULL;
+}
+static int option(uint8_t *sk, const Kind *b, int *first) { // where the bones of its option's pieces start; 0 when it isn't fitted
+  int n = (int)U32(sk, 0x14), all = (int)U32(sk, 0x1d4), from = (int)U32(sk, 0x1d0); first[0] = first[1] = -1;
+  if (n < 2 || n > 48 || from != b->bones) return 0;
+  for (int i = 1; i < n; i++) {
+    uint8_t *d = P(sk, 0x18 + 8 * i); if (!ok(d)) return 0;
+    int c = *(uint16_t *)(d + 0x6c); uint8_t *r = P(d, 0x28); if (from + c > all) return 0;
+    if (c && ok(r)) for (int k = 0; k < b->n_parts; k++)
+      if (first[k] < 0 && c == b->part[k].n && U32(r, 0x1c) == b->part[k].root && same_bones(d, b->part[k].put, c)) first[k] = from;
+    from += c;
+  }
+  return first[b->key] >= 0;
+}
+static void place(uint8_t *sk, const Mtx *up, int from, const Put *t, int n) {
+  for (int i = 0; i < n; i++) {
+    Mtx *g = at(sk, from + t[i].bone, 0), m; if (!g) continue;
+    m = *g; hang(up, t[i].q, t[i].p, &m); for (int a = 0; a < 3; a++) m.s[a] = up->s[a] * (t[i].size ? t[i].size : NONE); set(g, &m);
+  }
+}
+static int put_kind(uint8_t *sk, const Kind *b, const int *first) {
+  Mtx *h = at(sk, b->hang, 0); if (!h || !(h->s[0] > 0.5f && h->s[0] < 2)) return 0;
+  Mtx up = *h; place(sk, &up, 0, b->stock, b->n_stock);
+  for (int k = 0; k < b->n_parts; k++) if (first[k] >= 0) place(sk, &up, first[k], b->part[k].put, b->part[k].n);
+  return 1;
+}
+static void undo_kind(uint8_t *sk, const Kind *b) { // from the holder outwards, each on the one above it
+  for (int k = 0; k < b->n_stock; k++) {
+    Mtx *g = at(sk, b->stock[k].bone, 0), *own = at(sk, b->stock[k].bone, 1), *u = at(sk, b->stock[k].up, 0); if (!g || !own || !u) return;
+    Mtx m = *g; hang(u, own->q, own->p, &m); for (int i = 0; i < 3; i++) m.s[i] = u->s[i] * own->s[i]; set(g, &m);
+  }
+}
+static void look_kind(uint8_t *sk, ULONGLONG now) {
+  const Kind *b = kind_of(sk, now); if (!b) return;
+  int first[2], is = option(sk, b, first); Fitted *f = slot_of(sk); int was = f->sk == sk && f->on;
+  if (f->sk != sk || was != is) {
+    f->on = is; f->sk = sk;
+    if (was && !is) undo_kind(sk, b);
+    static int told_kinds; if (told_kinds < 60) {
+      told_kinds++; char l[200]; int n = (int)U32(sk, 0x14) - 1;
+      if (is) snprintf(l, sizeof l, "BikeTailTidy: a %s has the tail tidy (%d parts with bones, its own start at %d %d)", b->title, n, first[0], first[1]);
+      else snprintf(l, sizeof l, "BikeTailTidy: a %s without the tail tidy (%d parts with bones), left as it is", b->title, n);
+      say(l);
+    }
+  }
+  if (is && put_kind(sk, b, first)) InterlockedIncrement(&tidied);
+}
+
+#define FEWEST 90 // bones on the smallest of these bikes
+static int big(uint8_t *sk) { return ok(sk) && U32(sk, 0x1d4) >= FEWEST && U32(sk, 0x1d4) <= 4000; }
 static int hidden(uint8_t *sk, int i) { // whether the game itself hides this bone's pieces
   uint8_t *m = P(sk, 0); int k = (int)U32(sk, 0x1d8), n = (int)U32(sk, 0x1d4); if (!ok(m) || i >= n) return -1;
   return (((uint32_t *)(m + k * 0x60 + n * 4 + 0x30))[i >> 5] >> (i & 31)) & 1;
@@ -145,7 +232,7 @@ static int hidden(uint8_t *sk, int i) { // whether the game itself hides this bo
 static void look(uint8_t *sk) {
   __try {
     if (!big(sk)) return;
-    ULONGLONG now = GetTickCount64(); const Bike *b = bike_of(sk, now); if (!b) return;
+    ULONGLONG now = GetTickCount64(); const Bike *b = bike_of(sk, now); if (!b) { look_kind(sk, now); return; }
     int st[NS], is = street(sk, st); Fitted *f = slot_of(sk); int was = f->sk == sk && f->on;
     if (f->sk != sk || was != is) {
       f->on = is; f->sk = sk;
@@ -188,7 +275,7 @@ __declspec(dllexport) void ViceHookOnLoad(void) {
   if (memcmp(game + 0x4e258a0, B_SKEL, 10)) { say("BikeTailTidy: not the game build it knows, off"); return; }
   hooks[0] = hook_install(self, game + 0x4f47bd0, h_part, (void **)&o_part, B_PART, 17);
   hooks[1] = hook_install(self, game + 0x4e332b0, h_draw, (void **)&o_draw, B_DRAW, 16);
-  char l[160]; snprintf(l, sizeof l, "BikeTailTidy 1.2.0: %s (%d %d)", hooks[0] && hooks[1] ? "on" : "could not hook, off", hooks[0], hooks[1]);
+  char l[160]; snprintf(l, sizeof l, "BikeTailTidy 1.3.0-test5: %s (%d %d)", hooks[0] && hooks[1] ? "on" : "could not hook, off", hooks[0], hooks[1]);
   if (!hooks[0] || !hooks[1]) unhook(); say(l);
 }
 BOOL WINAPI DllMain(HINSTANCE m, DWORD why, LPVOID r) {
