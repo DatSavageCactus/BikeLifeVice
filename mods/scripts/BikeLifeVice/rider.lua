@@ -12,9 +12,9 @@ local HANDS_ON = true   -- keeps his hands on the bars while his body moves
 local FOOT_DOWN = 1.5   -- puts a foot down in wheelies slower than this, m/s (1.5 is about 3 mph). 0 = never
 local STAND = true      -- tap the right stick (R3) in a wheelie: he stands up on the seat. Again: sits down
 
-local DRAG = true       -- hold RB and pull the right stick back in a wheelie: he drags a hand on the road. Again: the other hand too. Once more: both back on the bars
+local DRAG = true       -- hold RB and pull the right stick back in a wheelie: he drags a hand on the road. Again: the other hand too. A click of R3: both back on the bars
 local DRAG_FROM, DRAG_TO = 24, 18 -- his hand goes down once the front is this far up, and the drag ends when it's back under the second, degrees
--- The no-hander: hold RB and push the right stick up while he sits in a wheelie. Both hands off the bars, arms out. Again: back on.
+-- The no-hander: hold RB and push the right stick up while he sits in a wheelie. Both hands off the bars, arms out. A click of R3: back on.
 local FREE = {
   FROM = 16, TO = 10,    -- as DRAG_FROM and DRAG_TO. BikeLifeTricks.luau goes by the same numbers: FREE_FROM, FREE_TO
   ARMS = 78, HANDS = 88, -- how far his upper arms and his forearms are out from hanging down, degrees. 90 = level
@@ -1592,14 +1592,14 @@ local function drag_buttons(pad, tip, up, dt)
     drag.on, drag.two, drag.was_down, drag.low, drag.up = false, false, false, 0, false
     return
   end
+  if drag.out then drag.on, drag.two, drag.was_down, drag.low, drag.up = false, false, false, 0, false end -- a click of R3
   if push then
     local back_ = math.abs(y) >= math.abs(x) and y < 0
     local up_ = math.abs(y) >= math.abs(x) and y > 0
-    if back_ and drag.on and not drag.up and not drag.two then
+    if back_ and drag.on and not drag.up then
       drag.two = true
-    else
-      drag.on = (back_ or up_) and not (drag.on and drag.up == up_)
-      drag.up = drag.on and up_
+    elseif (back_ or up_) and not (drag.on and drag.up == up_) then
+      drag.on, drag.up = true, up_
       drag.two, drag.was_down, drag.low = false, false, 0
     end
   end
@@ -2507,6 +2507,8 @@ part.on_frame(function()
     tapped = rs_held > 0 and rs_held < 0.35
     rs_held = 0
   end
+  drag.out = tapped and drag.on -- that click ends the trick and doesn't stand him up
+  if drag.out then tapped = false end
   local may_stand = STAND and legs_ok and not stand.broken and not BICYCLES[vh.model_key(bike)] and not NO_STAND[vh.model_key(bike)]
   if may_stand then
     local ready = weight > 0.5 and tip > rad(14) and tip < rad(104)

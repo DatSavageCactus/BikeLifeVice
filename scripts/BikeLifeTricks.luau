@@ -1,4 +1,4 @@
--- BikeLifeVice 1.4.0-test63 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
+-- BikeLifeVice 1.4.0-test64 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
 -- Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 -- Slow wheelies you balance yourself, plus stoppies, on chosen bikes only.
 --
@@ -527,10 +527,10 @@ end
 -- TRICK CONTROLS
 -- In a wheelie: hold TRICK_BUTTON and push the right stick to turn a trick on. The camera stays put
 -- while it is held. Let go and the camera is yours again while the trick carries on, until the wheelie ends or
--- the same push turns it off. The hand drag takes one push more: the second puts the other hand down too.
+-- a click of R3 ends the trick. From the hand drag a second push puts the other hand down too.
 -- Back: hand drag. Up: no-hander, both hands off the bars and out to the sides, sitting down.
 ------------------------------------------------------------------------------
-local TRICKS: { [string]: string } = { back = "Hand drag", forward = "No-hander", left = "Trick left", right = "Trick right" }
+local TRICKS: { [string]: string } = { back = "Hand drag", forward = "No-hander" } -- left and right do nothing yet
 -- the game's own controls, by the hash of their names
 local CAMERA = { 0xA987235F, 0xD2047988, 0xC0651D40, 0x8ED92E16, 0x08F8BC6D, 0xA1EB1353, 0xB6F3E4FE, 0x482560EE } -- INPUT_LOOK_LR, _UD, _UP/DOWN/LEFT/RIGHT_ONLY, INPUT_VEH_GUN_LR, _UD
 -- what the button does in the game: headlights and ducking on B, shooting and the handbrake on RB. Off in a wheelie
@@ -589,6 +589,11 @@ local function follow_stand(up: number, dt: number)
     local held = stand_button()
     local tapped = not held and stand_held > 0 and stand_held < 0.35
     stand_held = if held then stand_held + dt else 0.0
+    if tapped and trick ~= nil then -- out of any trick, back to sitting: this click doesn't stand him up
+        popup(trick_name(trick) .. " off", 1.5)
+        vise.log("BikeLifeTricks: R3, " .. trick_name(trick) .. " off")
+        trick, tapped = nil, false
+    end
     if tapped and stand_free and entry ~= nil and not entry.style.pedals and not entry.style.no_stand and (standing or (up > 14 and up < 104)) then
         standing = not standing
         if standing and (trick == "back" or trick == "forward") then
@@ -762,9 +767,8 @@ local function trick_controls(dt: number)
             if trick == "back" and way == "back" and not both_hands then
                 both_hands = true
                 popup(trick_name(way) .. " on", 1.5)
-            elseif trick == way then
-                popup(trick_name(way) .. " off", 1.5)
-                trick = nil
+            elseif trick == way or TRICKS[way] == nil then
+                -- already doing it, or there is no trick there
             elseif (way == "back" or way == "forward") and (standing or upright.on) then
                 popup(if way == "back" then "Sit down to drag a hand" else "Sit down for a no-hander", 1.5)
             else
@@ -2026,10 +2030,11 @@ local TRICK_LIST = {
     { "Wheelie", "Stick back + RT", "Left stick back and gas. Balance it with the left stick, the gas and the rear brake (LT)." },
     { "Stoppie", "Stick forward + LT", "Left stick forward and a light brake while rolling. Not on the Boomazoom." },
     { "Bunny hop", HOP_BUTTON, "In a wheelie or stoppie, or just after one. Lean to pick the wheel it lands on. Not on bicycles or the Boomazoom." },
-    { "Hand drag", TRICK_BUTTON .. " + right stick down", "In a wheelie: one hand down to the road. The same again puts the other one down too." },
-    { "Two hand drag", "Hand drag, then again", TRICK_BUTTON .. " + right stick down a second time. No gas with no hands on the bars. Once more ends it." },
-    { "No-hander", TRICK_BUTTON .. " + right stick up", "In a sitting wheelie: both hands off the bars. No gas meanwhile. The same again ends it." },
-    { "Seat stand", "Click right stick", "One click in a wheelie to stand on the seat, one more to sit down. Not on bicycles or the Aphid." },
+    { "Hand drag", TRICK_BUTTON .. " + right stick down", "In a wheelie: one hand down to the road. The same again puts the other one down too. Click the right stick to end it." },
+    { "Two hand drag", "Hand drag, then again", TRICK_BUTTON .. " + right stick down a second time. No gas with no hands on the bars. Click the right stick to end it." },
+    { "No-hander", TRICK_BUTTON .. " + right stick up", "In a sitting wheelie: both hands off the bars. No gas meanwhile. Click the right stick to end it." },
+    { "End a trick", "Click right stick", "In a hand drag, two hand drag or no-hander: back to a normal sitting wheelie." },
+    { "Seat stand", "Click right stick", "One click in a plain wheelie to stand on the seat, one more to sit down. Not on bicycles or the Aphid." },
     { "Stand while riding", "Click right stick x3", "Three quick clicks with both wheels down, two to sit down. No gas meanwhile. Not on bicycles or the Aphid." },
 }
 
@@ -2376,4 +2381,4 @@ vise.on_unload(function(reason: string)
     end
 end)
 
-vise.log("BikeLifeTricks: BikeLifeVice 1.4.0-test63 ready")
+vise.log("BikeLifeTricks: BikeLifeVice 1.4.0-test64 ready")

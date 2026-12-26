@@ -1,4 +1,4 @@
--- BikeLifeVice 1.4.0-test63 by DatSavageCactus: what A and B do in the game, so the menu can have them to itself
+-- BikeLifeVice 1.4.0-test64 by DatSavageCactus: what A and B do in the game, so the menu can have them to itself
 -- From the game's own default control map (GTA VI 1.0.2.1, data/control/common.rpf). None of these is on a stick or trigger in the default layout.
 return {
     always = { -- on A or B in the default layout, on foot and on vehicles

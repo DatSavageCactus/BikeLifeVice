@@ -36,8 +36,9 @@ Pull a wheelie the normal way. There's no button to hold. Then drag a hand or tw
 | Left trigger + stick back | Slows down and keeps the wheelie up |
 | Left trigger + stick forward | Drops the front fast |
 | Both triggers | Clutch: the engine revs, the bike doesn't pull |
-| Hold RB, pull the right stick back | Hand drag. Again: both hands. Once more: hands back on the bars |
-| Hold RB, push the right stick up | No-hander. Again: hands back on the bars |
+| Hold RB, pull the right stick back | Hand drag. Again: both hands |
+| Hold RB, push the right stick up | No-hander |
+| Click the right stick (R3) during one of these | Hands back on the bars |
 | Click the right stick (R3) in a wheelie | Stands on the seat. Click again to sit down |
 | Click R3 three times on flat ground, a second apart at most | Stands up while riding. Two clicks sit down |
 | B | Hop. Stick back lands on the back wheel, forward on the front wheel |
