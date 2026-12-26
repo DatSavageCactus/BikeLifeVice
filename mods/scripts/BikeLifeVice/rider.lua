@@ -30,10 +30,16 @@ local ON_FLAT = {
   UP = 0.9, DOWN = 1.0,              -- how fast he gets up and sits down, times a second
   HANDS = 0.45,                      -- his hands are off the bars by this much of the way up
   HIT = 4.0,                          -- this much speed gone at once is a crash, m/s: he sits down
-  LEGS = 0.97, BEND = 7,             -- how straight his legs are (1 = fully), how far he bends forward, degrees
+  LEGS = 0.955, BEND = 9,            -- how straight his legs are (1 = fully), how far he bends forward, degrees
   ARMS_OUT = 40, ARMS_AHEAD = 6, ELBOWS = 28, -- his arms out from his body and a little ahead, and how bent they are, degrees
   FINGERS = 0.7,                     -- how far his hands open. 1 = flat
+  SWAY = 1,                          -- how much he moves to keep his balance. 0 = stands still, 2 = twice as much
+  WEIGHT = 1,                        -- how much his arms and back work in a turn. 0 = not at all
 }
+-- Never the same twice: a few slow waves that don't fit together, about -1 to 1. t in seconds, one number for each part of him.
+function ON_FLAT.wave(t, part_)
+  return 0.5 * math.sin(t * 1.13 + part_ * 2.1) + 0.32 * math.sin(t * 1.91 + part_ * 4.7) + 0.18 * math.sin(t * 3.37 + part_ * 1.3)
+end
 
 local SEAT = 0          -- moves his feet when he stands on the seat, metres. Lower (-0.05) if they float
 -- How high the seat is over the road. Bikes not listed use the lowest he has sat while riding.
@@ -219,7 +225,7 @@ local foot_note = ""
 local legs_ok = false
 -- Standing on the seat; e: 0 sitting, 1 up. on: in a wheelie. On two wheels: up: he is to stand, flat: up, or not all the
 -- way back on the seat yet, free: 0 hands on the bars, 1 out to the sides.
-local stand = { on = false, e = 0, broken = false, off = 0, up = false, flat = false, free = 0, was = true }
+local stand = { on = false, e = 0, broken = false, off = 0, up = false, flat = false, free = 0, was = true, turn = { v = 0, s = 0 } }
 local air_for = 0 -- how long both wheels have been off the road
 local rs_held, tapped = 0, false      -- how long R3 has been down
 local probe, map, map_tries = nil, nil, 0 -- which way the game moves him, measured once
@@ -315,7 +321,7 @@ local function let_go()
   for _, leg in ipairs(LEGS) do leg.down, leg.pose, leg.sent = 0, nil, nil end
   slow_for, side_for, foot_note = 0, 0, ""
   stand.on, stand.e, stand.off, stand.est, stand.fit = false, 0, 0, nil, nil
-  stand.flat, stand.up, stand.free = false, false, 0
+  stand.flat, stand.up, stand.free, stand.turn = false, false, 0, { v = 0, s = 0 }
   turns, shifts, probe = {}, {}, nil
   back, side, look = { v = 0, s = 0 }, { v = 0, s = 0 }, { v = 0, s = 0 }
   hip.on, hip.slide, hip.est = 0, 0, nil
@@ -1316,6 +1322,11 @@ local function stand_up(ped, bike, out, move, level, bike_axes, frames, tip, dt)
     top_ = qturn(qexp(mulv(X, math.atan(dot(trunk, Y), dot(trunk, Z)) - bend)), qturn(hips0.q, top_))
     h, a = leg * ON_FLAT.LEGS - dot(top_, Z), -0.45 * tall * sin(bend)
   end
+  -- Keeping his balance: his hips drift, his shoulders go a little the other way and his arms make up for both. In a turn his
+  -- weight goes to the inside. Only with his hands off, on two wheels. Nothing of this in a wheelie or stoppie.
+  local sway, into_ = flat and stand.free * smooth(stand.e / 0.95) * ON_FLAT.SWAY or 0, flat and stand.free * stand.turn.v * ON_FLAT.WEIGHT or 0
+  local function wave(n) return ON_FLAT.wave(stand.time or 0, n) * sway end
+  local drift = flat and wave(1) or 0
   local fit = stand.fit
   if fit then
     -- Eased twice, so a new best pose is slid into and never stepped into.
@@ -1338,12 +1349,24 @@ local function stand_up(ped, bike, out, move, level, bike_axes, frames, tip, dt)
   if flat then tilt = (side.v - math.asin(clamp(-dot(bx, Z), -1, 1))) * rise end
   local turn = qmul(qexp(mulv(Y, tilt)), qexp(mulv(X, -over)))
   if flat then spot = add(spot, add(mulv(X, fit.h * sin(side.v)), mulv(Z, fit.h * (cos(side.v) - 1)))) end
+  if flat then spot = add(spot, add(mulv(X, 0.022 * drift + 0.02 * into_), add(mulv(Y, 0.014 * wave(2)), mulv(Z, 0.008 * wave(3) - 0.012 * (math.abs(into_) + sway))))) end
   local at_hips = add(mix(hips0.p, spot, rise), mulv(X, flat and 0 or tilt * 0.25))
   local g_hips = { p = at_hips, q = qmul(turn, hips0.q) }
   local g_low = { p = add(at_hips, qturn(turn, sub(low0.p, hips0.p))), q = qmul(turn, low0.q) }
   -- That was worked out for the middle of his shoulders. One is always a bit further off, and he
   -- sways, so now each arm is checked by itself and he moves over until both hands reach.
   local g_chest = on(g_low, stand.chest)
+  local bends = {}
+  if flat then -- his shoulders lean against his hips and turn into the bend, a bit in each bone of his back
+    local v = add(mulv(Y, rad(-2.2) * drift + rad(0.8) * wave(4) + rad(2) * into_), add(mulv(X, rad(1.4) * wave(5)), mulv(Z, rad(1.8) * wave(6) - rad(9) * into_)))
+    local bit, was_, now_ = qexp(mulv(v, 1 / math.max(1, #spines))), g_low, g_low
+    for _, b in ipairs(spines) do
+      was_, now_ = on(was_, held(est, b, 1)), on(now_, held(est, b, 1))
+      bends[b] = qmul(qback(now_.q), qmul(bit, now_.q))
+      now_ = { p = now_.p, q = qmul(bit, now_.q) }
+    end
+    g_chest = on(now_, from(was_, g_chest))
+  end
   local shift = ZERO
   for _ = 1, 8 do
     for _, l in ipairs(LEGS) do -- his feet stay on the seat
@@ -1372,6 +1395,7 @@ local function stand_up(ped, bike, out, move, level, bike_axes, frames, tip, dt)
   lift(SPINE_ROOT, g_low.p, est[SPINE_ROOT].p, moves.low)
   out[PELVIS], out[SPINE_ROOT] = qmul(qback(est[PELVIS].q), g_hips.q), qmul(qback(est[SPINE_ROOT].q), g_low.q)
   for _, b in ipairs(spines) do out[b] = qmul(qmul(qback(est[b].q), held(est, b, rise).q), qpart(out[b] or ONE, 1 - rise)) end
+  for b, q in pairs(bends) do out[b] = qmul(out[b], q) end
 
   -- Arms: hands stay where they hold the bars.
   stand.grip_off = 0
@@ -1395,8 +1419,11 @@ local function stand_up(ped, bike, out, move, level, bike_axes, frames, tip, dt)
     stand.arms = math.max(stand.arms, short)
     if stand.free > 0 then -- hanging out to the side for balance, higher on the side he leans away from
       local function body(v) return qturn(qexp(mulv(Y, side.v)), add(add(mulv(X, out_ * v.x), mulv(Y, v.y)), mulv(Z, v.z))) end
-      local wide_ = rad(ON_FLAT.ARMS_OUT) - out_ * side.v * 0.25
-      local ahead_, bent_ = rad(ON_FLAT.ARMS_AHEAD), rad(ON_FLAT.ELBOWS)
+      -- Each arm has a drift of its own, and both lift against the way his hips go. In a turn the outer one comes up and
+      -- ahead and the inner one goes down and back, like pulling the bike round with his weight.
+      local wide_ = rad(ON_FLAT.ARMS_OUT) - out_ * side.v * 0.25 + rad(6) * wave(10 + i) - out_ * rad(5) * drift + rad(out_ * into_ < 0 and 13 or 1) * math.abs(into_)
+      local ahead_ = rad(ON_FLAT.ARMS_AHEAD) + rad(7) * wave(12 + i) - out_ * rad(9) * into_
+      local bent_ = rad(ON_FLAT.ELBOWS) + rad(9) * wave(14 + i) + out_ * rad(9) * into_
       local s1 = on(g_chest, l[1]).p
       local function down(turned) return V(sin(wide_), cos(wide_) * sin(turned), -cos(wide_) * cos(turned)) end
       local u_, f_ = body(down(ahead_ - bent_ * 0.35)), body(down(ahead_ + bent_ * 0.65))
@@ -2267,6 +2294,9 @@ function stand.along(ped, bike, bike_axes, level, tip, lean, pad, wheels, flying
   spring(back, rad(5) * (pad.ly or 0), dt, 5)
   spring(side, clamp(lean, -rad(45), rad(45)) * 0.85 + rad(5) * (pad.lx or 0), dt, 7)
   spring(look, -rad(20) * (pad.lx or 0), dt, 8)
+  stand.time = (stand.time or 0) + dt
+  -- How hard he works it round: the stick first, then what the bike does. It goes a bit too far and comes back, like a body does.
+  spring(stand.turn, clamp(0.65 * (pad.lx or 0) + 0.5 * clamp(lean, -rad(25), rad(25)) / rad(25), -1, 1), dt, 5)
   if ready then stand.e = clamp(stand.e + (stand.up and ON_FLAT.UP or -ON_FLAT.DOWN) * dt, 0, 1) end
   stand.free = smooth(stand.e / ON_FLAT.HANDS) -- his hands let go first, and are back last
   if stand.e <= 0 and not stand.up then

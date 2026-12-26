@@ -1,4 +1,4 @@
--- BikeLifeVice 1.4.0-test60 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
+-- BikeLifeVice 1.4.0-test63 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
 -- Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 -- Slow wheelies you balance yourself, plus stoppies, on chosen bikes only.
 --
@@ -611,6 +611,9 @@ local upright = {
     SETTLE = 3.0, -- not in the first seconds on a bike: bike_rider has to see him sit on it first
     calm = 0.0, CALM = 0.5, CALM_TIP = math.rad(6), -- not this soon after being up on one wheel this far
     LEVEL = math.rad(10), TIPPED = math.rad(14), BACK = 1.0,
+    turn = 0.0, turning = false, log_at = 0.0, -- the steering he gives it, left is positive, and whether that is the mod's now
+    TURN = 0.22, TURN_FAST = 0.14, -- how much of the steering is left, up to 8 m/s and from 25 m/s on. 1 = all of it
+    TURN_IN = 0.5, -- how quickly that builds up and goes, a second: weight moves slower than a pair of bars
 }
 
 local function upright_over(why: string)
@@ -672,6 +675,32 @@ local function stand_or_sit(style: Style, ped: any, tip: number, in_air: boolean
     end
     upright.no_gas = if upright.on then upright.BACK else math.max(0, upright.no_gas - dt)
     stand_free = upright.no_gas <= 0
+end
+
+-- No hands on the bars: he can only lean it round, so just a little of the steering is left until they are back.
+-- The game's own is off meanwhile, and what is left goes in as the push on the bars that also holds them in a hand drag.
+local function lean_round(veh: any, speed: number, rate: number, dt: number)
+    if upright.no_gas <= 0 then
+        if upright.turning then
+            upright.turning, upright.turn = false, 0.0
+            call("VEHICLE::SET_VEHICLE_STEER_BIAS", "h,f32->", veh, 0.0)
+        end
+        return
+    end
+    upright.turning = true
+    local stick = vise.input.pad_axis("LX")
+    local left = upright.TURN + (upright.TURN_FAST - upright.TURN) * math.clamp((speed - 8) / 17, 0, 1)
+    local step = upright.TURN_IN * dt
+    upright.turn += math.clamp(-stick * left - upright.turn, -step, step)
+    if not call("VEHICLE::SET_VEHICLE_STEER_BIAS", "h,f32->", veh, upright.turn) then
+        return -- better the game's steering than none
+    end
+    switch_off({ 0xF1E2852C, 0x9DF54706, 0x97A8FD98 }) -- INPUT_VEH_MOVE_LR, _LEFT_ONLY, _RIGHT_ONLY
+    upright.log_at -= dt
+    if upright.log_at <= 0 and math.abs(stick) > 0.5 then
+        upright.log_at = 2.0
+        vise.log(string.format("BikeLifeTricks: standing, stick %.2f, steering %.2f, turns %.0f degrees a second at %.0f m/s", stick, upright.turn, math.deg(rate), speed))
+    end
 end
 
 local function trick_controls(dt: number)
@@ -1101,6 +1130,7 @@ local function forget_bike()
     lights.state, lights.left = nil, 0.0
     upright_over("off the bike")
     upright.was, upright.no_gas, upright.riding, upright.rest = true, 0.0, 0.0, 0.0
+    upright.turn, upright.turning = 0.0, false
     stand_free = true
     clear_combo()
     bike, entry, prev = nil, nil, nil
@@ -1236,6 +1266,7 @@ local function ride(raw_dt: number)
     local brake = vise.input.pad_axis("LT")
     hands_off = if mode ~= "wheelie" then 0.0 elseif trick == "back" and both_hands then 0.6 else math.max(0, hands_off - dt)
     stand_or_sit(style, ped, pitch, in_air, all_wheels, dt)
+    lean_round(veh, speed, rate_y, dt)
     if (hands_off > 0 or upright.no_gas > 0) and not style.pedals then
         gas = 0.0
         switch_off({ TRIGGERS[1] })
@@ -2321,4 +2352,4 @@ vise.on_unload(function(reason: string)
     end
 end)
 
-vise.log("BikeLifeTricks: BikeLifeVice 1.4.0-test60 ready")
+vise.log("BikeLifeTricks: BikeLifeVice 1.4.0-test63 ready")

@@ -11,14 +11,15 @@ Pull a wheelie the normal way. There's no button to hold. Then drag a hand or tw
 - **Hand drag.** The rider leans off and drags a hand on the road: down at the side in a low wheelie, out behind the bike in a high one.
 - **Two hand drag.** Do it again and the rider lies back with both arms down. No hands on the bars means no throttle, but the brake still works.
 - **Seat stand.** The rider stands up on the seat, hands on the bars.
-- **Standing on flat ground.** Stand up while you just ride along. No throttle until you sit back down.
+- **No-hander.** Both hands off the bars and both arms out, sitting in a wheelie. No throttle here either.
+- **Standing on flat ground.** Stand up while you just ride along. With no hands on the bars the bike only turns a little, and there's no throttle until you sit back down.
 - **Bunny hops** in a wheelie or stoppie, or within a second after one. Pick the wheel you land on.
 - **Stoppies you can link.** Spin up the back wheel while it's in the air and drop straight into a wheelie, or let the bike roll back freely.
 - **Clutch.** Hold brake and throttle in a wheelie and the engine revs without a burnout.
 - **Foot down.** At walking pace the rider puts the inside foot on the road.
 - **Real crashes.** Hit something hard in a trick and the rider comes off.
 - **Street Blazer.** The quad does all the tricks.
-- **Plates** for six bikes, moved or tucked away. See [Plates](#plates).
+- **Plates** for seven bikes, moved or tucked away. See [Plates](#plates).
 - **Counter and score** at the top of the screen: time, distance and a combo score for linked tricks. Your bests are saved for each bike.
 - **Menu** on F1 with best stats, settings for each bike, color themes, and Christmas and New Year's looks.
 - Outside of tricks, the bikes ride like stock.
@@ -36,13 +37,14 @@ Pull a wheelie the normal way. There's no button to hold. Then drag a hand or tw
 | Left trigger + stick forward | Drops the front fast |
 | Both triggers | Clutch: the engine revs, the bike doesn't pull |
 | Hold RB, pull the right stick back | Hand drag. Again: both hands. Once more: hands back on the bars |
+| Hold RB, push the right stick up | No-hander. Again: hands back on the bars |
 | Click the right stick (R3) in a wheelie | Stands on the seat. Click again to sit down |
 | Click R3 three times on flat ground, a second apart at most | Stands up while riding. Two clicks sit down |
 | B | Hop. Stick back lands on the back wheel, forward on the front wheel |
 
 **Stoppies:** brake with the stick forward, and keep it forward to hold it. The throttle spins the back wheel up in the air, ready for the wheelie.
 
-You can't drag a hand while the rider is standing, so sit down first. There are no hops during a hand drag or while standing.
+You can't drag a hand or do a no-hander while the rider is standing, so sit down first. There are no hops during a hand drag or while standing.
 
 ## Bikes
 
@@ -71,6 +73,7 @@ Take the bike to the mod shop and fit this part. Without it the bike keeps its s
 | Lectro | Race Plate Position | Tail tidy |
 | Alvino V1 | Race Plate Position | Tail tidy |
 | Cliffhanger | Star Mount Plate Position | Plate lies on the rear fender |
+| SFB 1000 | Race Plate Position | Tail tidy |
 | FCR 1000 | Bolted Rear Mudguard | Plate on the left of the swingarm. New, still being checked |
 
 It's done while the game draws the bike, so no game files are changed or included. The FCR 1000 only gets the plate for now, not the tricks.

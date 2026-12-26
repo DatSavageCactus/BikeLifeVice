@@ -96,10 +96,34 @@ static const Put fcr_0[] = { // fcr_mudguard_r_allbk_08
   {2, 0, 0x6b55f4ce, {0.f, -0.f, -0.f, 1.f}, {-0.183164f, -0.715498f, -0.070652f}, {0.001f, 0.001f, 0.001f}}, // platelight_mod 
   {3, 2, 0x6431cb3b, {0.034961f, -0.f, 0.f, 0.999389f}, {-0.183164f, -0.715498f, -0.070652f}, {0.001f, 0.001f, 0.001f}}, // platelight_glass_mod 
 };
+static const Put sfb1000_stock[] = {
+  {27, 26, 0xfee64edd, {0.f, 0.f, 0.f, 1.f}, {0.f, 0.f, 0.f}, {0}}, // spring_fender_body goes
+  {28, 27, 0xed2acc8f, {0.f, 0.f, 0.f, 1.f}, {-0.112f, -0.8f, 0.402f}, {0.8f, 0.8f, 0.8f}}, // indicator_lr 
+  {29, 28, 0x3dcda6a2, {0.f, 0.f, 0.f, 1.f}, {-0.112f, -0.799692f, 0.402f}, {0.8f, 0.8f, 0.8f}}, // indicator_lr_glass 
+  {30, 27, 0x06b84fd2, {0.f, 0.f, 0.f, 1.f}, {0.112f, -0.8f, 0.402f}, {0.8f, 0.8f, 0.8f}}, // indicator_rr 
+  {31, 30, 0xa931529a, {0.f, 0.f, 0.f, 1.f}, {0.112f, -0.8f, 0.402f}, {0.8f, 0.8f, 0.8f}}, // indicator_rr_glass 
+  {32, 27, 0x567b0a43, {0.f, -0.438371f, 0.898794f, 0.f}, {0.f, -0.7498f, 0.3546f}, {1.f, 1.f, 1.f}}, // plate_r 
+  {33, 27, 0xc2a3b491, {0.f, 0.f, 0.f, 1.f}, {0.f, -0.803f, 0.398f}, {0.5f, 0.5f, 0.5f}}, // platelight 
+  {34, 33, 0x51e733c9, {0.f, 0.f, 0.f, 1.f}, {0.f, -0.803f, 0.398f}, {0.5f, 0.5f, 0.5f}}, // platelight_glass 
+  {35, 27, 0xea72bd6c, {0.f, 0.f, 0.f, 1.f}, {0.f, -0.000904f, 0.000261f}, {0}}, // reflectors_r goes
+  {36, 26, 0xab32d2cc, {0.f, 0.f, 0.f, 1.f}, {0.f, 0.f, 0.f}, {0}}, // spring_fender_body_skinbone goes
+  {37, 26, 0xdcd805b7, {0.f, 0.f, 0.f, 1.f}, {0.f, 0.f, 0.f}, {0}}, // tail_tidy goes
+};
+static const Put sfb1000_0[] = { // sfb1000_fairing_r_sprtbk_02
+  {0, -1, 0x2b310ef2, {0.f, 0.f, 0.f, 1.f}, {0.f, 0.f, 0.f}, {0}}, // sfb1000_fairing_r_sprtbk_02 goes
+  {1, 0, 0xd5a3e07d, {-0.f, 0.f, 0.f, 1.f}, {-0.108f, -0.8f, 0.402f}, {1.f, 1.f, 1.f}}, // indicator_lr_mod 
+  {2, 1, 0xb5414c22, {-0.f, 0.f, 0.f, 1.f}, {-0.108f, -0.8f, 0.402f}, {1.f, 1.f, 1.f}}, // indicator_lr_glass_mod 
+  {3, 0, 0xe1b1b004, {-0.f, 0.f, 0.f, 1.f}, {0.108f, -0.8f, 0.402f}, {1.f, 1.f, 1.f}}, // indicator_rr_mod 
+  {4, 3, 0x250c1d0d, {-0.f, 0.f, 0.f, 1.f}, {0.108f, -0.8f, 0.402f}, {1.f, 1.f, 1.f}}, // indicator_rr_glass_mod 
+  {5, 0, 0x8e174ab3, {0.f, -0.438371f, 0.898794f, 0.f}, {0.f, -0.7498f, 0.3546f}, {1.f, 1.f, 1.f}}, // mod_plate_r 
+  {6, 0, 0x6b55f4ce, {-0.f, 0.f, 0.f, 1.f}, {0.f, -0.803f, 0.398f}, {0.7f, 0.7f, 0.7f}}, // platelight_mod 
+  {7, 6, 0x6431cb3b, {-0.f, 0.f, 0.f, 1.f}, {0.f, -0.803f, 0.398f}, {0.7f, 0.7f, 0.7f}}, // platelight_glass_mod 
+};
 static const Kind KINDS[] = {
   {"Carbon RS", 106, 15, 0x689cd017, {{0x2b66714d, {0.f, -0.809343f, 0.388922f}}, {0x72812948, {0.f, -0.657542f, -0.221415f}}}, carbonrs_stock, 10, {{0x1375007c, carbonrs_0, 9}}, 1, 0},
   {"Lectro", 108, 13, 0x689cd017, {{0x2b66714d, {0.014174f, -0.792115f, 0.509385f}}, {0x72812948, {-0.000469f, -0.691866f, -0.22226f}}}, lectro_stock, 8, {{0x66017d3f, lectro_0, 7}}, 1, 0},
   {"Alvino V1", 133, 19, 0x689cd017, {{0x2b66714d, {0.f, -0.777435f, 0.510099f}}, {0x72812948, {0.f, 0.f, 0.f}}}, alvinov1_stock, 9, {{0x71e484d8, alvinov1_0, 7}, {0x11b74f77, alvinov1_1, 7}}, 2, 1},
   {"Cliffhanger", 90, 15, 0x689cd017, {{0x2b66714d, {0.f, -0.810094f, 0.256796f}}, {0x72812948, {-0.000469f, -0.60177f, -0.180588f}}}, cliffhanger_stock, 0, {{0xf2817328, cliffhanger_0, 7}}, 1, 0},
   {"FCR 1000", 98, 49, 0x2c5c1cbb, {{0x2b66714d, {0.f, -0.7837f, 0.378015f}}, {0x72812948, {0.f, -0.785378f, -0.122837f}}}, fcr_stock, 6, {{0x35ef53d6, fcr_0, 4}}, 1, 0},
+  {"SFB 1000", 124, 26, 0x689cd017, {{0x2b66714d, {0.002912f, -0.88437f, 0.466093f}}, {0x72812948, {0.f, -0.659331f, -0.221414f}}}, sfb1000_stock, 11, {{0x2b310ef2, sfb1000_0, 8}}, 1, 0},
 };
