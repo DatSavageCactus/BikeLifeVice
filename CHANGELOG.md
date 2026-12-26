@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.3.0
+
+- Two hand drag: do the hand drag again and the rider lies back with both arms down. There's no throttle with no hands on the bars.
+- Standing on flat ground: click R3 three times while riding, twice to sit down.
+- The Street Blazer quad does the tricks too.
+- New counter: time, distance and a combo score for linked tricks, with bests saved for each bike.
+- New F1 menu with best stats, a reset for each bike, color themes, and Christmas and New Year's looks.
+- Plates for the Carbon RS, Lectro, Alvino V1 and Cliffhanger. The README says which mod shop part each one needs.
+- FCR 1000: the plate now sits on the left of the swingarm. Brand new, so tell me if it looks off. The bike still doesn't do tricks.
+- B no longer changes the headlights when you hop.
+- Clothes sit better around the shoulders in the hand drags.
+- Needs VISE 1.0.1 and ViceHook 0.34.0. Update both along with the mod.
+
+New and not played much yet: a smoother hop on the Street Blazer, and no hops during a hand drag or while standing. The pose for standing on flat ground is still going to change.
+
 ## 1.2.0
 
 - Hand drag: hold RB and pull the right stick back in a wheelie. Works on the bicycles too.
