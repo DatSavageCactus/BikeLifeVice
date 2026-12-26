@@ -8,6 +8,10 @@
 - Standing on flat ground: the rider stands looser and keeps moving a little to stay balanced. In a turn both arms and some weight go into it, and the bike turns much less while nobody holds the bars.
 - No-hander: hold RB and push the right stick up in a sitting wheelie. The rider takes both hands off the bars and holds both arms out. Click R3 to end it. No throttle meanwhile.
 - Click R3 to end a hand drag too. Pushing the stick again no longer does.
+- High chair: hold RB and push the right stick up twice, quickly, in a sitting wheelie. The rider sits on the tank with both legs over the bars. One push is still the no-hander, which now waits 0.4 s for a second push.
+- Side saddle: RB + right stick left. Both legs on the left side.
+- Kneeling: RB + right stick right. One knee on the seat, the other leg out.
+- Hands stay on the bars in the high chair, side saddle and kneeling, so the throttle works. A click of R3 ends them. Not on bicycles or the Aphid.
 - SFB 1000: a tail tidy too. Fit the "Race Plate Position" in the mod shop and the plate and blinkers tuck up under the tail.
 - F1 menu: a trick list with the buttons of every trick.
 - Getting on a bike shows which key opens the menu, in the upper right, instead of "Wheelie mod on".

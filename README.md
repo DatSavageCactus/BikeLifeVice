@@ -12,6 +12,7 @@ Pull a wheelie the normal way. There's no button to hold. Then drag a hand or tw
 - **Two hand drag.** Do it again and the rider lies back with both arms down. No hands on the bars means no throttle, but the brake still works.
 - **Seat stand.** The rider stands up on the seat, hands on the bars.
 - **No-hander.** Both hands off the bars and both arms out, sitting in a wheelie. No throttle here either.
+- **High chair, side saddle and kneeling.** Three more ways to sit in a wheelie, hands on the bars, so the throttle works.
 - **Standing on flat ground.** Stand up while you just ride along. With no hands on the bars the bike only turns a little, and there's no throttle until you sit back down.
 - **Bunny hops** in a wheelie or stoppie, or within a second after one. Pick the wheel you land on.
 - **Stoppies you can link.** Spin up the back wheel while it's in the air and drop straight into a wheelie, or let the bike roll back freely.
@@ -38,6 +39,9 @@ Pull a wheelie the normal way. There's no button to hold. Then drag a hand or tw
 | Both triggers | Clutch: the engine revs, the bike doesn't pull |
 | Hold RB, pull the right stick back | Hand drag. Again: both hands |
 | Hold RB, push the right stick up | No-hander |
+| Hold RB, push the right stick up twice, quickly | High chair |
+| Hold RB, push the right stick left | Side saddle |
+| Hold RB, push the right stick right | Kneeling |
 | Click the right stick (R3) during one of these | Hands back on the bars |
 | Click the right stick (R3) in a wheelie | Stands on the seat. Click again to sit down |
 | Click R3 three times on flat ground, a second apart at most | Stands up while riding. Two clicks sit down |

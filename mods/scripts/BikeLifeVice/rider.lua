@@ -24,6 +24,20 @@ local FREE = {
   OPEN = { 50, 92 },     -- his back off the tank, least and most, degrees
   SLIDE = 0.04,          -- how far he slides back on the seat, metres
 }
+-- Three more ways to sit in a wheelie, hands on the bars: hold RB and push the right stick up twice, left or right. R3: back.
+-- Metres and degrees, seen from the bike. They begin and end at the same angles as the no-hander.
+local SIT = {
+  TWICE = 0.4,           -- a second push up within this of the first: high chair, not the no-hander. The same in BikeLifeTricks.luau
+  UP = 0.95, DOWN = 1.2, -- how fast he gets there and back, times a second
+  SWING = 1,             -- how much his loose legs swing. 0 = not at all, 2 = twice as much
+  LIMIT = 0.965,         -- how straight his arms may get. 1 = fully
+  chair = { name = "high chair", ahead = 0.29, up = 0.10, back = 100, open = { 30, 84 }, turn = 0, twist = 0, share = 0.5,
+    from = { 0.08, 0.3 }, over = 0.13, wide = 24, toes = 35 }, -- on the tank, his legs over the bars. over: that far over the grips
+  side = { name = "side saddle", ahead = 0.05, up = 0.01, out = 0.05, back = 97, open = { 30, 88 }, turn = 66, twist = 20, share = 0.4,
+    from = { 0, 0.16 }, toes = 28 }, -- both legs on the left. turn: his hips, twist: his shoulders
+  kneel = { name = "kneeling", ahead = -0.02, up = 0.12, back = 95, open = { 28, 80 }, turn = -8, twist = 0, share = 0.75,
+    from = { 0.05, 0.12 }, toes = 40 }, -- his left knee on the seat, his right leg out
+}
 local BARS = 1.0        -- how far the bars are turned towards him while he drags. 0 = not at all, 1 = as far as they go
 local PALM = 0          -- moves his hand while it drags, metres. Higher (0.03) if it sinks into the road, lower (-0.03) if it floats
 
@@ -336,7 +350,7 @@ local function let_go()
   back, side, look = { v = 0, s = 0 }, { v = 0, s = 0 }, { v = 0, s = 0 }
   hip.on, hip.slide, hip.est = 0, 0, nil
   drag.on, drag.e, drag.low, drag.was_down, drag.fix, drag.est = false, 0, 0, false, 0, nil
-  drag.two, drag.two_e, drag.fix2, drag.up, drag.free = false, 0, 0, false, false
+  drag.two, drag.two_e, drag.fix2, drag.up, drag.free, drag.wait = false, 0, 0, false, false, nil
   drag.lock = 0 -- the bars are the game's again as soon as they aren't held
 end
 
@@ -1588,21 +1602,31 @@ local function drag_buttons(pad, tip, up, dt)
   if far < 0.35 then drag.ready = true end
   local push = up and pad.rb and far > 0.65 and drag.ready
   if push then drag.ready = false end
-  if not DRAG or not up or stand.on or stand.e > 0 then
-    drag.on, drag.two, drag.was_down, drag.low, drag.up = false, false, false, 0, false
+  if not DRAG or not up or stand.on then
+    drag.on, drag.two, drag.was_down, drag.low, drag.up, drag.wait = false, false, false, 0, false, nil
     return
   end
+  if drag.wait then drag.wait = drag.wait + dt end
   if drag.out then drag.on, drag.two, drag.was_down, drag.low, drag.up = false, false, false, 0, false end -- a click of R3
-  if push then
-    local back_ = math.abs(y) >= math.abs(x) and y < 0
-    local up_ = math.abs(y) >= math.abs(x) and y > 0
-    if back_ and drag.on and not drag.up then
+  -- way: false the hand drag, or the name of the one it is
+  local function start(way)
+    if way == false and drag.on and not drag.up then
       drag.two = true
-    elseif (back_ or up_) and not (drag.on and drag.up == up_) then
-      drag.on, drag.up = true, up_
+    elseif not (drag.on and drag.up == way) and (not SIT[way] or drag.seats) then
+      drag.on, drag.up = true, way
       drag.two, drag.was_down, drag.low = false, false, 0
     end
   end
+  if push then
+    local upright_ = math.abs(y) >= math.abs(x)
+    if upright_ and y > 0 and drag.seats then -- once or twice? That shows in a moment
+      if drag.wait then drag.wait = nil; start("chair") else drag.wait = 0 end
+    else
+      drag.wait = nil
+      if upright_ then start(y > 0 and "free") else start(x < 0 and "side" or "kneel") end
+    end
+  end
+  if drag.wait and drag.wait >= SIT.TWICE then drag.wait = nil; start("free") end
   if tip > rad(drag.up and FREE.FROM or DRAG_FROM) then drag.was_down = drag.on end
   drag.low = drag.on and drag.was_down and tip < rad(drag.up and FREE.TO or DRAG_TO) and drag.low + dt or 0
   if drag.low > 0.3 then drag.on, drag.two, drag.was_down, drag.low, drag.up = false, false, false, 0, false end
@@ -1612,7 +1636,7 @@ end
 -- is off the road then. Seen in the game: + brings the left grip back, - the right one. They stay like that with both hands down.
 local function turn_bars(bike, dt)
   local goal = drag.e > 0.12 and drag.want and not drag.free and BARS * drag.side or 0
-  local straight = stand.e > 0 and weight >= 1
+  local straight = (stand.e > 0 or drag.e > 0 and SIT[drag.free]) and weight >= 1 -- his hands stay on them
   if drag.lock == 0 and goal == 0 and not straight then return end
   local step = (goal == 0 and 5 or 2.2) * dt
   drag.lock = drag.lock + clamp(goal - drag.lock, -step, step)
@@ -1788,6 +1812,60 @@ local function lies(P, tip)
   return w
 end
 
+-- Where one of his legs goes, and how: l the leg, k what is known of the bike and of him, seen from the bike. Gives the
+-- ankle, how the foot is turned, which way the knee points, and a place it goes by on the way there.
+function SIT.leg(name, sit, l, k)
+  local left, d = l.side < 0, l.side
+  local hip_, thigh, shin = k.hip, len(l.limb[2].p), len(l.limb[3].p)
+  local u, s_, front, by_, toes = nil, nil, nil, nil, rad(sit.toes)
+  -- loose legs never hang quite still, and go along when he throws his weight
+  local sway, along = k.wave(left and 1 or 2) * SIT.SWING, k.wave(left and 3 or 4) * SIT.SWING
+  if name == "chair" then
+    local rise = clamp(math.atan(k.bar.z + sit.over - hip_.z, math.max(0.08, k.bar.y - hip_.y)), -rad(8), rad(38))
+    local w_ = rad(sit.wide)
+    u = V(d * sin(w_) * cos(rise), cos(w_) * cos(rise), sin(rise))
+    local low = clamp((0.42 - (k.bar.z - k.seat)) / 0.16, 0, 1) -- low bars have a fairing ahead of them: his feet stay up over that
+    s_ = norm(add(V(d * 0.12 + 0.07 * sway + 0.5 * k.side, 0.5 + 0.24 * low + 0.10 * along + 0.4 * k.back, -0.82 + 0.2 * low), mulv(k.down, 0.15)))
+    by_ = V(d * 0.2, k.bar.y - 0.08, k.bar.z + 0.3)
+  elseif name == "side" then
+    local yaw = rad(left and sit.turn + 10 or sit.turn - 4)
+    local drop = clamp((hip_.z - k.seat - 0.08) / thigh, -0.1, 0.7) -- along the seat and over its edge
+    local flat = sqrt(1 - drop * drop)
+    u = V(-sin(yaw) * flat, cos(yaw) * flat, -drop)
+    s_ = norm(add(V(-0.12 + 0.05 * sway + 0.3 * k.side, 0.08 * along + 0.5 * k.back + (left and -0.05 or 0.02), -1), mulv(k.down, k.quad and 0 or 0.3)))
+    by_ = left and V(-0.34, k.sit.y + 0.12, k.seat - 0.2) or V(-0.05, k.sit.y + 0.4, k.seat + 0.34)
+  elseif left then -- his knee on the seat, his shin along it
+    local knee = V(-0.05, k.sit.y + 0.1, k.seat + 0.07)
+    u = norm(sub(knee, hip_))
+    s_ = norm(V(0.05, -1, 0.12))
+    toes, by_ = rad(68), V(-0.3, k.sit.y - 0.22, k.seat)
+    hip_ = sub(knee, mulv(u, thigh)) -- the knee stays there whatever his hips do
+  else -- the other leg out to the side and back, nearly straight
+    local way = k.quad and V(0.9, 0.05 + 0.05 * along, -0.25 + 0.04 * sway) or V(0.66, -0.34 + 0.06 * along - 0.4 * k.back, -0.62 + 0.05 * sway)
+    way = norm(way)
+    front = norm(sub(V(0.35, 0.9, 0.2), mulv(way, dot(V(0.35, 0.9, 0.2), way))))
+    u, s_ = norm(add(way, mulv(front, 0.2))), norm(sub(way, mulv(front, 0.21)))
+    by_ = V(0.42, k.sit.y + 0.05, k.seat - 0.2)
+  end
+  local knee = add(hip_, mulv(u, thigh))
+  front = norm(sub(u, mulv(s_, dot(u, s_)))) -- where the front of his shin faces
+  local tip_ = add(mulv(front, cos(toes)), mulv(s_, sin(toes)))
+  local x_ = norm(cross(front, mulv(s_, -1)))
+  return add(knee, mulv(s_, shin)), qaxes(x_, tip_, cross(x_, tip_)), sub(knee, mix(hip_, add(knee, mulv(s_, shin)), 0.5)), by_
+end
+-- How far back his trunk can go with his hands still on the bars. h: his hips, both from the bike.
+function SIT.reach(c, h, twist, least, most)
+  local wide = c.wide / 2
+  local function far(open)
+    local x, y, z = c.gx * -1 - wide * cos(twist), c.gy - h.y - c.body * cos(open) + wide * math.abs(sin(twist)), c.gz - h.z - c.body * sin(open)
+    return sqrt(x * x + y * y + z * z) - c.arm * SIT.LIMIT
+  end
+  if far(most) <= 0 then return most end
+  local a, b = least, most
+  for _ = 1, 9 do local m = (a + b) / 2; if far(m) <= 0 then a = m else b = m end end
+  return a
+end
+
 -- Dragging a hand: he stays on the seat, slides back on it, lies back and leans out to one side from there, one arm up
 -- to the bars, the other straight down behind the bike, feet on the pegs.
 local WIDE = 0.2 -- with both hands down they are this much further out than his shoulders, metres
@@ -1955,6 +2033,7 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
   local g_ = { p = add(pivot, qturn(over_, sub(rest_[hold_i].p, pivot))), q = qmul(over_, rest_[hold_i].q) }
   hold.grip = on(bike_, g_)
   local free = drag.free
+  local sit = SIT[free]
   if free then local r = rest_[3 - hold_i]; down_.grip = on(bike_, { p = add(pivot, qturn(over_, sub(r.p, pivot))), q = qmul(over_, r.q) }) end
 
   -- How he lies.
@@ -2006,7 +2085,32 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
   local leaning = math.asin(clamp(-dot(Z, bx), -1, 1))
   drag.lean = drag.lean and drag.lean + (leaning - drag.lean) * math.min(1, dt * 1.5) or leaning
   local P, next_
-  if free then -- upright whatever the bike does, as far as his seat lets him, and along with the left stick
+  if sit then
+    local high = SEAT_HEIGHT[vh.model_key(bike)]
+    drag.seat = high and high - stand.height or clamp(stand.sit.z - 0.39, 0.68 - stand.height, 0.98 - stand.height)
+    local thigh = long_(est, LEGS[1].calf, LEGS[1].calf) / 2
+    if first then -- how far up on the tank he goes: so that he sits as upright as his arms let him
+      local at_y, at_z = sit.ahead, sit.up
+      if free == "chair" then
+        local best = 1e9
+        for i = 0, 5 do for j = 0, 3 do
+          local y_, z_ = 0.2 + i * 0.03, 0.05 + j * 0.03
+          local open = deg(SIT.reach(c, V(0, seat.y + y_, seat.z + z_), 0, rad(20), rad(sit.open[2])))
+          local cost = ((y_ - sit.ahead) / 0.08) ^ 2 + ((z_ - sit.up) / 0.04) ^ 2 + (math.max(0, 62 - open) / 12) ^ 2
+          if cost < best then best, at_y, at_z = cost, y_, z_ end
+        end end
+      elseif free == "kneel" then -- as high as his thigh is long, a bit behind his knee
+        local hang_ = from(bike_, on(est[PELVIS], est[LEGS[1].thigh])).p.z - from(bike_, est[PELVIS]).p.z
+        at_z = clamp(drag.seat + 0.07 + thigh * 0.93 - hang_ - seat.z, 0.03, 0.4)
+        at_y = 0.1 - thigh * 0.36
+      end
+      drag.sat_y, drag.sat_z = at_y, at_z
+    end
+    local t_ = clock * 1.4
+    local most = SIT.reach(c, V(0, seat.y + drag.sat_y, seat.z + drag.sat_z), rad(sit.twist), rad(12), rad(sit.open[2]))
+    next_ = { -drag.sat_y, sit.out or 0, math.min(clamp(sit.back - deg(tip), sit.open[1], sit.open[2]) + deg(back.v) * 0.5 + 1.2 * ON_FLAT.wave(t_, 7), deg(most)),
+      s * deg(side.v) * 0.7 - 0.8 * ON_FLAT.wave(t_, 8), sit.twist + 1.5 * ON_FLAT.wave(t_, 9) }
+  elseif free then -- upright whatever the bike does, as far as his seat lets him, and along with the left stick
     next_ = { FREE.SLIDE, 0, clamp(FREE.BACK - deg(tip), FREE.OPEN[1], FREE.OPEN[2]) + deg(back.v) * 0.5, s * deg(side.v) * 0.7, 0 }
   else
     P = drag.two_e >= 1 and drag.plan or plan(c, tip, dt)
@@ -2038,6 +2142,7 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
   local function rooted_b(x, y, z) return add(add(mulv(bx, s * x), mulv(by, y)), mulv(bz, z)) end
   local across, up_ = rooted_b(rx, ry, rz), rooted_b(tx, ty, tz) -- to the hand that drags, and up his back
   local hips_to = add(drag.o, rooted_b(hx, hy, hz))
+  if sit then hips_to = add(hips_to, mulv(bz, drag.sat_z + 0.1 * drag.sat_y)) end
 
   -- Turn the game's chest onto that. His hips go some of the way, his back bends the rest.
   local r0 = norm(sub(s_down, s_hold))
@@ -2049,8 +2154,16 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
   local wt = smooth(weight)
   local kk = rise * wt
   local go = smooth((e - 0.1) / 0.9) * wt -- the hand on its way from the bar to the road
-  local go2 = free and go or go * both -- and the other one
-  local function part(i) return qpart(whole, kk * (0.5 + 0.5 * i / #spines)) end
+  local go2 = sit and 0 or free and go or go * both -- and the other one
+  local hips_turn = ONE
+  if sit then -- his hips turn on the seat, and tip forward with part of his back
+    local tip_ = math.atan(dot(u0, by), dot(u0, bz)) - math.atan(dot(up_, by), dot(up_, bz))
+    hips_turn = qmul(qexp(mulv(bz, rad(sit.turn))), qexp(mulv(bx, tip_ * sit.share)))
+  end
+  local function part(i)
+    if sit then return qpart(qmix(hips_turn, whole, i / #spines), kk) end
+    return qpart(whole, kk * (0.5 + 0.5 * i / #spines))
+  end
   local g_hips = { p = hips0.p, q = qmul(part(0), hips0.q) }
   local g_low = { p = add(hips0.p, qturn(part(0), sub(low0.p, hips0.p))), q = qmul(part(0), low0.q) }
   local at_, mine = g_low, {}
@@ -2067,7 +2180,7 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
   local on_seat = shift
   local leg = c.leg
   for _ = 1, 6 do
-    for _, l in ipairs(LEGS) do
+    for _, l in ipairs(sit and {} or LEGS) do
       local way = sub(l.far.p, add(on(g_hips, l.limb[1]).p, shift))
       shift = add(shift, mulv(norm(way), math.max(0, len(way) - leg * 0.985)))
     end
@@ -2075,7 +2188,7 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
     shift = add(shift, mulv(norm(way), math.max(0, len(way) - arm * 0.985) * (1 - go2)))
     if free then -- the other one lets go with it
       way = sub(down_.grip.p, add(on(g_chest, down_.limb[1]).p, shift))
-      shift = add(shift, mulv(norm(way), math.max(0, len(way) - other * 0.985) * (1 - go)))
+      shift = add(shift, mulv(norm(way), math.max(0, len(way) - other * 0.985) * (sit and 1 or 1 - go)))
     end
   end
   local pulled = sub(shift, on_seat)
@@ -2201,7 +2314,11 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
     return goal
   end
   local l = down_.limb
-  if free then
+  if sit then
+    local o2 = {}
+    drag.aim2 = hold_bar(g_chest, down_, rooted_b(0.6, -0.35, 0.3), bx, o2).p
+    for bone, q in pairs(o2) do mine[bone] = q end
+  elseif free then
     aim = spread(hold, -s, aim, pole)
     local pole2 = rooted_b(0.6, -0.35, 0.3)
     drag.aim2 = spread(down_, s, hold_bar(g_chest, down_, pole2, bx, {}), pole2).p
@@ -2216,8 +2333,31 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
   for _, a in ipairs(ARMS) do if a.has_collar then mine[a.collar] = mine[a.collar] or ONE end end
   for _, a in ipairs(ARMS) do a.on_low = { way = a.limb[3].p, held = a.limb[3].q, calm = both > 0 and a.on_bar or nil } end
 
+  if sit then
+    local t_ = clock * 1.6
+    local k = { sit = seat, seat = drag.seat, bar = mulv(add(rest_[1].p, rest_[2].p), 0.5), quad = quad, side = side.v, back = back.v,
+      down = V(-dot(Z, bx), -dot(Z, by), -dot(Z, bz)), wave = function(n) return ON_FLAT.wave(t_, n) end }
+    for i, l_ in ipairs(LEGS) do
+      k.hip = from(bike_, on(g_hips, l_.limb[1])).p
+      local ankle, turned_, knee_, by_ = SIT.leg(free, sit, l_, k)
+      local go_ = smooth((e - sit.from[i]) / 0.66) * wt
+      local f0 = from(bike_, l_.peg).p
+      -- Over the tank, round the bars or up onto the seat, not through them: past one place on the way.
+      local a_ = mix(f0, by_, go_)
+      local p_ = mix(a_, mix(by_, ankle, go_), go_)
+      local there = on(bike_, { p = p_, q = qmul(turned_, l_.rest) })
+      local under = floor + 0.14 - dot(there.p, Z) -- never down on the road
+      if under > 0 then there.p = add(there.p, mulv(Z, under * go_)) end
+      local t0 = on(hips0, l_.held[1]); local k0 = on(t0, l_.held[2])
+      local line = norm(sub(l_.peg.p, t0.p))
+      local knee = sub(k0.p, t0.p)
+      knee = norm(sub(knee, mulv(line, dot(knee, line))))
+      solve_limb(g_hips, l_.limb, { p = there.p, q = qmix(l_.peg.q, there.q, go_) }, norm(mix(knee, norm(add(add(mulv(bx, knee_.x), mulv(by, knee_.y)), mulv(bz, knee_.z))), go_)),
+        mine, { l_.thigh, l_.calf, l_.foot }, 0.03)
+    end
+  end
   -- Feet stay on the pegs. The far knee comes over the seat.
-  for _, l_ in ipairs(LEGS) do
+  for _, l_ in ipairs(sit and {} or LEGS) do
     local near = l_.side == s
     local t0 = on(hips0, l_.held[1]); local k0 = on(t0, l_.held[2])
     local line = norm(sub(l_.peg.p, t0.p))
@@ -2240,7 +2380,7 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
 
   if free and e >= 1 and drag.seen and drag.seen_hold and clock > drag.log_at and drag.lines < 200 then
     drag.log_at, drag.lines = clock + 2, drag.lines + 1
-    vh.log(string.format("rider: no-hander, front up %.0f, hands off by %.0f and %.0f cm, back off the tank %.0f, lean %.0f, hips off by %.1f cm (%s), root off by %.0f cm%s, %.1f ms",
+    vh.log("rider: " .. (sit and sit.name or "no-hander") .. string.format(", front up %.0f, hands %.0f and %.0f cm from where they should be, back off the tank %.0f, lean %.0f, hips off by %.1f cm (%s), root off by %.0f cm%s, %.1f ms",
       deg(tip), len(sub(drag.seen.p, drag.aim2)) * 100, len(sub(drag.seen_hold.p, drag.aim or aim.p)) * 100, drag.fit[3], drag.fit[4],
       len(sub(see(PELVIS).p, drag.aim_hips or g_hips.p)) * 100, still.root and "held against the rocking" or is_still() and "held still" or "not held", drag.root_off * 100, drag.by_root and "" or " (not used)", vh.perf and vh.perf() or 0))
   end
@@ -2507,9 +2647,11 @@ part.on_frame(function()
     tapped = rs_held > 0 and rs_held < 0.35
     rs_held = 0
   end
+  if tapped then drag.wait = nil end
   drag.out = tapped and drag.on -- that click ends the trick and doesn't stand him up
   if drag.out then tapped = false end
   local may_stand = STAND and legs_ok and not stand.broken and not BICYCLES[vh.model_key(bike)] and not NO_STAND[vh.model_key(bike)]
+  drag.seats = not BICYCLES[vh.model_key(bike)] and not NO_STAND[vh.model_key(bike)] -- the ones where he leaves his seat: not on every bike
   if may_stand then
     local ready = weight > 0.5 and tip > rad(14) and tip < rad(104)
     if tapped and (stand.on or ready) then
@@ -2530,10 +2672,12 @@ part.on_frame(function()
   -- From one trick into the other his hands go by the bars first, and the bars are straight again before he goes on.
   drag.rest = drag.e <= 0 and drag.free ~= drag.up and (drag.rest or 0) + dt or 0
   if drag.e <= 0 and (weight < 0.5 or drag.quiet or drag.rest > 0.2 and drag.lock == 0) then drag.free = drag.up end
+  if drag.e <= 0 and SIT[drag.up] then drag.side = -1 end -- worked out for the left
   drag.quiet = drag.e <= 0 and not drag.on -- nothing of one was on him the frame before
-  if drag.on and drag.up and not was_up or was_up and not drag.on then
+  if drag.on and drag.up and drag.up ~= was_up or was_up and not drag.on then
     drag.log_at = clock + 1.5
-    vh.log("rider: no-hander " .. (drag.on and "on" or "over"))
+    local sit_ = SIT[drag.on and drag.up or was_up]
+    vh.log("rider: " .. (sit_ and sit_.name or "no-hander") .. (drag.on and " on" or " over"))
   elseif drag.on ~= was_dragging or was_up and not drag.up then
     if drag.on and drag.e <= 0 then -- the side the bike leans to, or he steers to. Straight up: left, his right hand has the throttle
       drag.side = (lean > rad(3) or (lean > -rad(3) and pad.lx > 0.35)) and 1 or -1
@@ -2544,7 +2688,7 @@ part.on_frame(function()
     drag.log_at = clock + 1.5
     vh.log("rider: two hand drag on")
   end
-  if drag.two or drag.two_e > 0 or drag.free and (drag.on or drag.e > 0) or drag.up then vh.emit("bikelifevice.hands_off", 1) end -- sound.lua: nobody on the throttle
+  if drag.two or drag.two_e > 0 or drag.free == "free" and (drag.on or drag.e > 0) or drag.up == "free" then vh.emit("bikelifevice.hands_off", 1) end -- sound.lua: nobody on the throttle
   drag.want = drag.on and drag.free == drag.up and drag.was_down and drag.low <= 0 and weight > 0.5 and map and legs_ok and not stand.broken and #spines > 0
   local w = weight * weight * (3 - 2 * weight) * MOVE
 
@@ -2669,7 +2813,8 @@ part.on_frame(function()
       stand.est, stand.fit = nil, nil
     end
   elseif drag.e > 0 or (drag.want and idle and hip.on <= 0 and stand.sit and stand.hips) then
-    drag.e = clamp(drag.e + (drag.want and 1.5 or weight < 1 and -4 or -1.6) * dt, 0, 1)
+    local sit_ = SIT[drag.free]
+    drag.e = clamp(drag.e + (drag.want and (sit_ and SIT.UP or 1.5) or weight < 1 and -4 or sit_ and -SIT.DOWN or -1.6) * dt, 0, 1)
     if drag.e > 0 then
       sent = hang(ped, bike, out, move, frames.road, bike_axes, frames, tip, dt)
     else
