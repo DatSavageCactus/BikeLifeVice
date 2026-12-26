@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0 (not out yet)
+
+- One plugin: `BikeLifeVice.asi` replaces the six older ones, and the rider and sound scripts share one folder. It rides the same. Delete the old files first, the README lists them.
+- `bike_tricks.luau` is now `BikeLifeTricks.luau`.
+- FCR 1000: the plate gets a bracket.
+
 ## 1.3.0
 
 - Two hand drag: do the hand drag again and the rider lies back with both arms down. There's no throttle with no hands on the bars.

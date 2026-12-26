@@ -66,7 +66,7 @@ Take the bike to the mod shop and fit this part. Without it the bike keeps its s
 
 | Bike | Part in the mod shop | What it does |
 |---|---|---|
-| Double-T | Street Plate Position (can show as Tail Tidy) | Plate and blinkers tucked up under the seat |
+| Double-T | Street Plate Position | Plate and blinkers tucked up under the seat |
 | Carbon RS | Custom Sport Plate Position | Tail tidy |
 | Lectro | Race Plate Position | Tail tidy |
 | Alvino V1 | Race Plate Position | Tail tidy |
@@ -99,19 +99,16 @@ VISE and ViceHook can clash. This was tested with VISE's overlay switched off: `
 
 | File | What it's for |
 |---|---|
-| `scripts\bike_tricks.luau` | The bike: balance, steering, hops, counter |
+| `scripts\BikeLifeTricks.luau` | The bike: balance, steering, hops, counter |
 | `scripts\lib\bikelifevice_*.luau`, `scripts\bikelifevice\` | The menu and its pictures |
-| `mods\scripts\bike_rider\` | The rider's movement, hand drags and standing |
-| `mods\scripts\bike_sound\` | Tells the sound and wheel plugins what the bike is doing |
-| `mods\scripts\bike_tidy\` | Names the Tail Tidy in the mod shop |
-| `mods\BikeRiderFast.asi` | Keeps the rider's movement from lagging the game |
-| `mods\BikeRiderCloth.asi` | Makes the rider's clothes and watch follow when the mod moves the rider |
-| `mods\BikeRiderStill.asi` | Keeps the rider steady in tricks, and keeps the shirt and watch in place |
-| `mods\BikeWheelieSound.asi` | No tire screech in a wheelie, and the clutch revs |
-| `mods\BikeWheelSpin.asi` | Spins the back wheel up in the air |
-| `mods\BikeTailTidy.asi` | The plates |
+| `mods\BikeLifeVice.asi` | The plugin: clothes and watch, a steady rider, the plates, wheelie sound and wheel spin |
+| `mods\scripts\BikeLifeVice\` | The rider's movement, hand drags and standing, and the sound. Off when the plugin is off |
 
-To remove the mod, take those files out, along with `mods\BikeRiderStill.txt`, which it makes while you play.
+`BikeLifeTricks.luau` stays a file of its own because VISE runs it and ViceHook runs the rest.
+
+**Updating from 1.3.0 or older?** Delete these from `mods` first, or the plugin stays off: `BikeRiderCloth.asi`, `BikeRiderFast.asi`, `BikeRiderStill.asi`, `BikeTailTidy.asi`, `BikeWheelieSound.asi`, `BikeWheelSpin.asi`, and the folders `scripts\bike_rider`, `scripts\bike_sound` and `scripts\bike_tidy`. Delete `scripts\bike_tricks.luau` beside `vodka.exe` too, or the tricks run twice. To keep your bests and settings, rename `scripts\.data\bike_tricks.json` to `BikeLifeTricks.json`.
+
+To remove the mod, take those files out, along with `mods\BikeLifeVice.txt`, which it makes while you play.
 
 ## Linux
 
@@ -131,7 +128,7 @@ Press **F1** in the game for the menu. Pick a line with up and down and change i
 | Bike settings | Wheelie assist, lock point, scrape point, lean strength and hop height for the bike you're on, and a reset for that bike |
 | Menu settings | Show Distance/Score Counter, themes and colors, particles, holiday animations, menu opacity |
 
-The rest is in the files. At the top of `bike_tricks.luau`:
+The rest is in the files. At the top of `BikeLifeTricks.luau`:
 
 | Setting | Default | What it changes |
 |---|---|---|
@@ -144,7 +141,7 @@ The rest is in the files. At the top of `bike_tricks.luau`:
 | `CRASH_OUT` | `true` | `false` keeps you on the bike when you crash in a trick |
 | `CRASH_HIT` | `4.0` | How hard a hit has to be to throw you, in m/s of speed lost |
 
-At the top of `bike_rider\main.lua`:
+At the top of `BikeLifeVice\rider.lua`:
 
 | Setting | Default | What it changes |
 |---|---|---|
@@ -157,13 +154,12 @@ At the top of `bike_rider\main.lua`:
 
 ## Troubleshooting
 
-- **No "Wheelie mod on":** check `vise.log` for `bike_tricks`.
+- **No "Wheelie mod on":** check `vise.log` for `BikeLifeTricks`.
 - **Stiff rider:** `ViceLua.asi` is missing or doesn't match your ViceHook version. Check `ViceHook.log`.
-- **Lag in wheelies:** make sure `BikeRiderFast.asi` is in `mods`. `ViceHook.log` should say `BikeRiderFast: on`.
+- **Lag in wheelies:** make sure `BikeLifeVice.asi` is in `mods` and none of the older plugins are. `ViceHook.log` should say `BikeRiderFast: on`.
 - **Watch off the rider's wrist:** ride normally for a few seconds. The mod learns how the watch sits once for each outfit, then remembers it.
 - **Plate didn't change:** check that the right part from [Plates](#plates) is fitted.
 - **Shirt clips in a hand drag:** walk or ride normally for a few seconds after starting the game. The mod learns how the clothes sit each time.
-- **Game crashes with the seat stand:** take `BikeRiderCloth.asi` out of `mods`. Everything else works without it.
 
 ## Credits
 

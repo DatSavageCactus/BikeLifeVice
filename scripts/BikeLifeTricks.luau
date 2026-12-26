@@ -1,4 +1,4 @@
--- BikeLifeVice 1.3.0 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
+-- BikeLifeVice 1.4.0-test60 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
 -- Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 -- Slow wheelies you balance yourself, plus stoppies, on chosen bikes only.
 --
@@ -94,7 +94,7 @@ local BIKES: { [string]: string } = {
     -- fcr = "street", -- out for now
     esskey = "esskey",
     aphid = "aphid",
-    -- nimbe = "scooter", -- these two are off until their plates are done (in bike_rider and bike_sound as well)
+    -- nimbe = "scooter", -- these two are off until their plates are done (in rider.lua and sound.lua as well)
     -- ragno = "scooter",
     mobilityscooter = "boomazoom",
     bmx = "bmx",
@@ -240,7 +240,7 @@ local function call(name: string, sig: string, ...): (boolean, any, any, any)
     local ok, a, b, c = pcall(vise.native.call, name, sig, ...)
     if not ok and not failed[name] then
         failed[name] = true
-        vise.log("bike_tricks: " .. name .. " failed: " .. tostring(a))
+        vise.log("BikeLifeTricks: " .. name .. " failed: " .. tostring(a))
     end
     return ok, a, b, c
 end
@@ -314,7 +314,7 @@ local function no_kick(vz: number, dt: number, high: boolean, up: boolean): numb
         tail_time = 0.3 -- that was the tail
     end
     if vz > most + 0.7 then
-        vise.log(string.format("bike_tricks: caught a kick upwards, %.1f to %.1f m/s, tail down %.2f s", vz, most, tail_time))
+        vise.log(string.format("BikeLifeTricks: caught a kick upwards, %.1f to %.1f m/s, tail down %.2f s", vz, most, tail_time))
     end
     local now = math.min(vz, most)
     rise = was + (now - was) * math.min(1, dt * (if high and now > was then 0.5 else 3))
@@ -335,7 +335,7 @@ local function wheel_down(vz: number, dt: number, pitch: number, along: number):
     end
     if vz > most + 1 and kicks_told < 20 then
         kicks_told += 1
-        vise.log(string.format("bike_tricks: caught a kick upwards, %.1f to %.1f m/s, front at %.0f, wheel up %.0f cm", vz, most, math.deg(pitch), up * 100))
+        vise.log(string.format("BikeLifeTricks: caught a kick upwards, %.1f to %.1f m/s, front at %.0f, wheel up %.0f cm", vz, most, math.deg(pitch), up * 100))
     end
     local now = math.min(vz, most)
     if high then
@@ -359,7 +359,7 @@ local function axle_middle(veh: string, first: number): (boolean, number, number
         end
         four.bones = bones
         if math.min(bones[1], bones[2], bones[3], bones[4]) < 0 then
-            vise.log("bike_tricks: the quad's wheels were not all found, using usual sizes")
+            vise.log("BikeLifeTricks: the quad's wheels were not all found, using usual sizes")
         end
     end
     if bones[first] < 0 or bones[first + 1] < 0 then
@@ -513,7 +513,7 @@ do
             end
         end)
     else
-        vise.log("bike_tricks: no popup and no menu, ui_kit did not load: " .. tostring(kit))
+        vise.log("BikeLifeTricks: no popup and no menu, ui_kit did not load: " .. tostring(kit))
     end
 end
 
@@ -616,7 +616,7 @@ local upright = {
 local function upright_over(why: string)
     if upright.on then
         upright.on = false
-        vise.log("bike_tricks: no longer standing: " .. why)
+        vise.log("BikeLifeTricks: no longer standing: " .. why)
     end
     upright.taps = 0
 end
@@ -667,7 +667,7 @@ local function stand_or_sit(style: Style, ped: any, tip: number, in_air: boolean
             upright.on, upright.taps = not upright.on, 0
             upright.rest = if upright.on then 0.0 else upright.GAP
             popup(if upright.on then "Standing" else "Sitting down", 1.5)
-            vise.log("bike_tricks: " .. (if upright.on then "standing up" else "sitting down") .. " while riding")
+            vise.log("BikeLifeTricks: " .. (if upright.on then "standing up" else "sitting down") .. " while riding")
         end
     end
     upright.no_gas = if upright.on then upright.BACK else math.max(0, upright.no_gas - dt)
@@ -735,10 +735,10 @@ local function trick_controls(dt: number)
                 trick, both_hands = way, false
                 popup(TRICKS[way] .. " on", 1.5)
             end
-            vise.log("bike_tricks: stick " .. way .. ", trick now " .. tostring(trick) .. (if trick ~= nil and both_hands then ", both hands" else ""))
+            vise.log("BikeLifeTricks: stick " .. way .. ", trick now " .. tostring(trick) .. (if trick ~= nil and both_hands then ", both hands" else ""))
         end
     elseif b_was then
-        vise.log(string.format("bike_tricks: button let go, stick went %.2f, the game's camera saw %.2f, trick %s", seen_stick, seen_game, tostring(trick)))
+        vise.log(string.format("BikeLifeTricks: button let go, stick went %.2f, the game's camera saw %.2f, trick %s", seen_stick, seen_game, tostring(trick)))
     end
     b_was = b
 end
@@ -767,7 +767,7 @@ local function keep_lights(b: boolean, dt: number)
         call("VEHICLE::_SET_HEADLIGHT_STATE_OF_VEHICLE", "h,i32,i32,i32->", bike, lights.state, 0, 0)
         lights.told += 1
         if lights.told <= 20 then
-            vise.log(string.format("bike_tricks: B changed the headlights from %d to %d, put back", lights.state, state))
+            vise.log(string.format("BikeLifeTricks: B changed the headlights from %d to %d, put back", lights.state, state))
         end
     end
 end
@@ -807,7 +807,7 @@ local function pull_clutch(gas: number, brake: number)
     local now = mode == "wheelie" and entry ~= nil and not entry.style.pedals and gas > need and brake > need
     if now and not clutch and clutch_logged < 10 then
         clutch_logged += 1
-        vise.log("bike_tricks: clutch in")
+        vise.log("BikeLifeTricks: clutch in")
     end
     clutch = now
     if clutch then
@@ -904,7 +904,7 @@ local function keep_stoppie()
         screen.title = string.format("Stoppie   %.1fs   %s", stop.time, far(stop.dist))
         screen.best = if new then "New best stoppie" else "Best stoppie  " .. far(ever.stoppie)
         screen.left = 3
-        vise.log(string.format("bike_tricks: stoppie over, %.1f s, %.0f m (best %.0f m)", stop.time, stop.dist, ever.stoppie))
+        vise.log(string.format("BikeLifeTricks: stoppie over, %.1f s, %.0f m (best %.0f m)", stop.time, stop.dist, ever.stoppie))
     end
     stop.time, stop.dist = 0.0, 0.0
 end
@@ -918,7 +918,7 @@ local function lose_combo()
     if combo.mult > 1 or combo.top > 0 then
         screen.score = string.format("Lost  %s", dotted(math.max(combo.top, combo.points * combo.mult)))
         screen.left = 3
-        vise.log(string.format("bike_tricks: combo lost, %.0f x %d", combo.points, combo.mult))
+        vise.log(string.format("BikeLifeTricks: combo lost, %.0f x %d", combo.points, combo.mult))
     else
         screen.score = ""
     end
@@ -932,18 +932,18 @@ local function finish()
     loose = 0.0
     if mode ~= "none" then
         if mode == "stoppie" then
-            vise.log(string.format("bike_tricks: stoppie got to %.0f degrees, extra push %.0f", math.deg(stoppie_top), math.deg(prop)))
+            vise.log(string.format("BikeLifeTricks: stoppie got to %.0f degrees, extra push %.0f", math.deg(stoppie_top), math.deg(prop)))
         end
         if mode ~= "loop" and trick_time >= 1 then
             keep_best()
         end
         keep_stoppie()
         if mode ~= "stoppie" then
-            vise.log(string.format("bike_tricks: %s over, %.1f s, %.0f m (best on this bike %.1f s)", mode, trick_time, trick_dist, if entry then best_of(entry.name).time else 0))
+            vise.log(string.format("BikeLifeTricks: %s over, %.1f s, %.0f m (best on this bike %.1f s)", mode, trick_time, trick_dist, if entry then best_of(entry.name).time else 0))
         end
         if mode ~= "stoppie" and lift_told < 30 and top_pitch > math.rad(70) then
             lift_told += 1
-            vise.log(string.format("bike_tricks: went back to %.0f degrees, back wheel came up %.0f cm at most, extra pull %.0f", math.deg(top_pitch), most_lift * 100, math.deg(pull)))
+            vise.log(string.format("BikeLifeTricks: went back to %.0f degrees, back wheel came up %.0f cm at most, extra pull %.0f", math.deg(top_pitch), most_lift * 100, math.deg(pull)))
         end
         most_lift, top_pitch = 0.0, 0.0
         protect_left = 1.0 -- keeps you seated through the landing
@@ -1049,7 +1049,7 @@ local function engine_learn(name: string, speed: number, riding: boolean, wrong:
             for what, t in engine.why do
                 table.insert(list, string.format("%s %.1f s", what, t))
             end
-            vise.log("bike_tricks: 5 s at full throttle, not measuring because of: " .. (if #list > 0 then table.concat(list, ", ") else "nothing"))
+            vise.log("BikeLifeTricks: 5 s at full throttle, not measuring because of: " .. (if #list > 0 then table.concat(list, ", ") else "nothing"))
         end
     end
     engine.bad = if wrong ~= nil then engine.bad + dt else 0.0
@@ -1078,7 +1078,7 @@ local function engine_learn(name: string, speed: number, riding: boolean, wrong:
     if n == 1 or n % 8 == 0 then
         vise.storage.set("pull_" .. key, cells[i])
         if n == 1 then
-            vise.log(string.format("bike_tricks: %s pulls %.1f m/s each second at %d to %d m/s", name, cells[i], (i - 1) * engine.step, i * engine.step))
+            vise.log(string.format("BikeLifeTricks: %s pulls %.1f m/s each second at %d to %d m/s", name, cells[i], (i - 1) * engine.step, i * engine.step))
         end
     end
 end
@@ -1119,7 +1119,7 @@ local function ride(raw_dt: number)
     if ped == nil or veh == nil then
         if bike ~= nil then
             if mode ~= "none" or guard > 0 then
-                vise.log(string.format("bike_tricks: OFF THE BIKE in a %s, front at %.0f, leaning %.0f: %s", mode, math.deg(if prev then prev.p else 0), math.deg(if prev then prev.r else 0), table.concat(trace, " | ")))
+                vise.log(string.format("BikeLifeTricks: OFF THE BIKE in a %s, front at %.0f, leaning %.0f: %s", mode, math.deg(if prev then prev.p else 0), math.deg(if prev then prev.r else 0), table.concat(trace, " | ")))
             end
             forget_bike()
         end
@@ -1132,7 +1132,7 @@ local function ride(raw_dt: number)
         local ok, model = call("ENTITY::GET_ENTITY_MODEL", "h->u64", veh)
         if ok then
             entry = by_model[string.upper(tostring(model))]
-            vise.log("bike_tricks: vehicle model " .. tostring(model) .. (if entry then " = " .. entry.name else " (no tricks)"))
+            vise.log("BikeLifeTricks: vehicle model " .. tostring(model) .. (if entry then " = " .. entry.name else " (no tricks)"))
         end
         if entry ~= nil then
             local ok_m, top = call("VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED", "h->f32", veh)
@@ -1205,14 +1205,14 @@ local function ride(raw_dt: number)
                 four.seen += dt
                 if four.seen > 2 then
                     four.told = true
-                    vise.log(string.format("bike_tricks: quad measured: back axle %.2f, front axle %.2f from its middle, %.2f high, wheels %.2f apart", wheel.y, four.y, wheel_sat or 0, four.half * 2))
+                    vise.log(string.format("BikeLifeTricks: quad measured: back axle %.2f, front axle %.2f from its middle, %.2f high, wheels %.2f apart", wheel.y, four.y, wheel_sat or 0, four.half * 2))
                 end
             end
             if four.thrown > 0 then
                 four.thrown -= dt
                 if four.thrown <= 0 and not four.stuck then
                     four.stuck = true
-                    vise.log("bike_tricks: the game did not take the rider off the quad (KNOCK_PED_OFF_VEHICLE)")
+                    vise.log("BikeLifeTricks: the game did not take the rider off the quad (KNOCK_PED_OFF_VEHICLE)")
                 end
             end
         end
@@ -1280,7 +1280,7 @@ local function ride(raw_dt: number)
             end
             if gz > 3 and thrown < 6 then
                 thrown += 1
-                vise.log("bike_tricks: THROWN UP: " .. table.concat(trace, " | "))
+                vise.log("BikeLifeTricks: THROWN UP: " .. table.concat(trace, " | "))
                 table.clear(trace)
             end
             if mode == "none" then
@@ -1301,7 +1301,7 @@ local function ride(raw_dt: number)
         local why = if ok_c then crashed(math.sqrt(cx * cx + cy * cy), raw_dt, pitch, roll, not in_air) else nil
         if why ~= nil then
             local text = if trick_time >= 1 then string.format("Crashed  %.1fs", trick_time) else "Crashed"
-            vise.log("bike_tricks: CRASHED, " .. why)
+            vise.log("BikeLifeTricks: CRASHED, " .. why)
             keep_ever("total", combo.total) -- as the wheelie it ends still counts too
             lose_combo()
             finish()
@@ -1358,7 +1358,7 @@ local function ride(raw_dt: number)
             roll_gas = math.max(roll_gas, gas)
             roll_back = now
         elseif roll_back ~= nil and not in_air then
-            vise.log(string.format("bike_tricks: rolled backwards for %.1f s, from %.1f m/s, throttle up to %.1f", roll_time, roll_from, roll_gas))
+            vise.log(string.format("BikeLifeTricks: rolled backwards for %.1f s, from %.1f m/s, throttle up to %.1f", roll_time, roll_from, roll_gas))
             roll_back, undo_back = nil, 0.1 -- from here on the brake can reverse again, once it has been let go
         elseif brake_wait and brake > 0.1 and speed < 3 then
             undo_back = math.max(undo_back, 0.1)
@@ -1412,7 +1412,7 @@ local function ride(raw_dt: number)
         protect(ped)
         hop_count += 1
         if hop_count <= 60 then
-            vise.log(string.format("bike_tricks: hop from %s to %s, front at %.0f, speed %.1f", was, hop_to, math.deg(pitch), speed))
+            vise.log(string.format("BikeLifeTricks: hop from %s to %s, front at %.0f, speed %.1f", was, hop_to, math.deg(pitch), speed))
         end
     end
     if mode == "hop" then
@@ -1455,7 +1455,7 @@ local function ride(raw_dt: number)
         if (hop_left and over and hop_time > 0.18 and not in_air) or (not hop_left and hop_time > 0.4) or hop_time > 1.5 then
             hop_wait = 0.25
             if hop_count <= 60 then
-                vise.log(string.format("bike_tricks: landed on the %s after %.2f s%s, front at %.0f, speed %.1f", hop_to, hop_time, if hop_left then "" else " (never left the ground)", math.deg(pitch), speed))
+                vise.log(string.format("BikeLifeTricks: landed on the %s after %.2f s%s, front at %.0f, speed %.1f", hop_to, hop_time, if hop_left then "" else " (never left the ground)", math.deg(pitch), speed))
             end
             target, target_rate = pitch, 0.0
             stuck_time, release_time, down_time, air_time, turn_in, game_steer = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
@@ -1464,7 +1464,7 @@ local function ride(raw_dt: number)
                 mode, hold_speed = "wheelie", math.max((bx or 0) * -math.sin(yaw) + (by or 0) * math.cos(yaw), CRAWL + SPIN_PUSH * prespin.spin)
                 if prespin.spin > 0.1 then
                     prespin.grip = 0.4
-                    vise.log(string.format("bike_tricks: wheel prespun to %.0f%% for the wheelie", prespin.spin * 100))
+                    vise.log(string.format("BikeLifeTricks: wheel prespun to %.0f%% for the wheelie", prespin.spin * 100))
                 end
             elseif hop_to == "front" and pitch < -math.rad(5) then
                 if trick_time >= 1 then
@@ -1524,14 +1524,14 @@ local function ride(raw_dt: number)
             hold_speed = CRAWL + SPIN_PUSH * prespin.spin
             target_rate = math.max(target_rate, math.rad(60 + 40 * prespin.spin))
             prespin.launch, prespin.grip = 0.6, 0.4
-            vise.log(string.format("bike_tricks: wheelie out of a backwards roll at %.1f m/s, wheel prespun to %.0f%%", roll_back or 0, prespin.spin * 100))
+            vise.log(string.format("BikeLifeTricks: wheelie out of a backwards roll at %.1f m/s, wheel prespun to %.0f%%", roll_back or 0, prespin.spin * 100))
         end
         if lifts and not launch then
             target_rate = math.max(target_rate, math.rad(32))
             prespin.launch = 0.6
         end
         protect(ped)
-        vise.log(string.format("bike_tricks: %s sensed, pitch %.0f speed %.1f", mode, up, speed))
+        vise.log(string.format("BikeLifeTricks: %s sensed, pitch %.0f speed %.1f", mode, up, speed))
     end
 
     -- Looping out: carry it over backwards, throw you off, then leave the bike to the game.
@@ -1682,7 +1682,7 @@ local function ride(raw_dt: number)
             tail_time = if on_tail then 0.1 else math.max(0, tail_time - dt)
             tail_lean = if on_tail and lean > 0.6 then tail_lean + dt else math.max(0, tail_lean - 2 * dt)
             if LOOP_OUT and ((pitch > math.rad(over) and target_rate > -0.2) or tail_lean > (if style.scrape then 2.5 else 1.8)) then
-                vise.log(string.format("bike_tricks: %s at %.0f after %.1f s, speed %.1f", if pitch <= math.rad(over) then "LOOPED OUT over the tail" else "LOOPED OUT", math.deg(pitch), trick_time, speed))
+                vise.log(string.format("BikeLifeTricks: %s at %.0f after %.1f s, speed %.1f", if pitch <= math.rad(over) then "LOOPED OUT over the tail" else "LOOPED OUT", math.deg(pitch), trick_time, speed))
                 popup(string.format("Looped out  %.1fs", trick_time), 3)
                 lose_combo()
                 screen.left = math.min(screen.left, 3)
@@ -1746,7 +1746,7 @@ local function ride(raw_dt: number)
                 if new_along > forward and new_along >= hold_speed - 0.1 then
                     prespin.along = nil
                     if prespin.pulling > 0.15 then
-                        vise.log(string.format("bike_tricks: from rolling backwards to %.1f m/s forwards in %.2f s", new_along, prespin.pulling))
+                        vise.log(string.format("BikeLifeTricks: from rolling backwards to %.1f m/s forwards in %.2f s", new_along, prespin.pulling))
                     end
                 else
                     prespin.along = new_along
@@ -1906,7 +1906,7 @@ local function ride(raw_dt: number)
     if DEBUG_LOG and log_wait <= 0 then
         log_wait = 0.25
         vise.log(string.format(
-            "bike_tricks: %s pitch %.0f target %.0f roll %.0f speed %.1f hold %.1f%s gas %.1f brake %.1f lean %.1f steer %.1f turning %.0f fix %.0f wheels %s",
+            "BikeLifeTricks: %s pitch %.0f target %.0f roll %.0f speed %.1f hold %.1f%s gas %.1f brake %.1f lean %.1f steer %.1f turning %.0f fix %.0f wheels %s",
             mode, math.deg(pitch), math.deg(target), math.deg(roll), speed, hold_speed, if dragging then " DRAG" else "", gas, brake, lean, steer, math.deg(rate_y), math.deg(game_steer), tostring(all_wheels)
         ))
     end
@@ -2026,7 +2026,7 @@ local function reset_bike()
         kept[name] = nil
         pcall(vise.storage.remove, what .. "_" .. name)
     end
-    vise.log("bike_tricks: settings of " .. name .. " back to default")
+    vise.log("BikeLifeTricks: settings of " .. name .. " back to default")
 end
 local function best_row(label: string, help: string, value: () -> string): any
     return { label = label, help = help, value = value }
@@ -2072,7 +2072,7 @@ if ui ~= nil then
             turn = function() screen.on = not screen.on end,
         } })
     else
-        vise.log("bike_tricks: no menu, lib/bikelifevice_menu.luau did not load: " .. tostring(m))
+        vise.log("BikeLifeTricks: no menu, lib/bikelifevice_menu.luau did not load: " .. tostring(m))
     end
 end
 local keys: { [string]: number } = {} -- how long each is held
@@ -2105,7 +2105,7 @@ do
             table.insert(HOP_USE, c)
         end
     else
-        vise.log("bike_tricks: lib/bikelifevice_buttons.luau did not load, A and B still work in the game while the menu is open: " .. tostring(b))
+        vise.log("BikeLifeTricks: lib/bikelifevice_buttons.luau did not load, A and B still work in the game while the menu is open: " .. tostring(b))
     end
 end
 
@@ -2235,7 +2235,7 @@ local function count_tricks(dt: number)
         if combo.plain >= COMBO_RESET and combo.plain - dt < COMBO_RESET then
             if combo.mult > 1 then
                 combo.top = math.max(combo.top, combo.points * combo.mult)
-                vise.log(string.format("bike_tricks: back in a wheelie, x%d is x1 again", combo.mult))
+                vise.log(string.format("BikeLifeTricks: back in a wheelie, x%d is x1 again", combo.mult))
             end
             table.clear(combo.time)
             combo.time.Wheelie, combo.mult = 1, 1
@@ -2259,7 +2259,7 @@ local function count_tricks(dt: number)
             screen.best = if further then "New best total distance" else "Best total  " .. far(ever.total)
             screen.score = (if new then "New best combo  " else "Combo  ") .. dotted(score) .. (if new then "" else "   best " .. dotted(b.combo))
             screen.left = 3
-            vise.log(string.format("bike_tricks: combo %.0f x %d = %.0f, %.0f m (best on this bike %.0f)", combo.points, combo.mult, score, combo.total, b.combo))
+            vise.log(string.format("BikeLifeTricks: combo %.0f x %d = %.0f, %.0f m (best on this bike %.0f)", combo.points, combo.mult, score, combo.total, b.combo))
         end
         clear_combo()
         return
@@ -2321,4 +2321,4 @@ vise.on_unload(function(reason: string)
     end
 end)
 
-vise.log("bike_tricks: BikeLifeVice 1.3.0 ready")
+vise.log("BikeLifeTricks: BikeLifeVice 1.4.0-test60 ready")

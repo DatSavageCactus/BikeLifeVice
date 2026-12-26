@@ -1,10 +1,11 @@
--- BikeLifeVice 1.3.0 by DatSavageCactus: the rider
+-- BikeLifeVice by DatSavageCactus: the rider
 -- Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 -- Moves the rider's body during wheelies and stoppies.
--- Goes with bike_tricks.luau, which handles the bike. This only touches the rider.
--- Needs BikeRiderFast.asi in the mods folder, or moving him is very slow.
+-- Goes with BikeLifeTricks.luau, which handles the bike. This only touches the rider.
+-- Needs the plugin (BikeLifeVice.asi), or moving him is very slow.
 -- Saving this file while the game runs reloads it.
 
+local part = require("part")("rider")
 local MOVE = 1.0        -- how much he moves. 0.5 = calmer, 1.5 = wilder
 local LOG = false         -- a line a second in ViceHook.log while he moves
 local HANDS_ON = true   -- keeps his hands on the bars while his body moves
@@ -16,7 +17,7 @@ local DRAG_FROM, DRAG_TO = 24, 18 -- his hand goes down once the front is this f
 local BARS = 1.0        -- how far the bars are turned towards him while he drags. 0 = not at all, 1 = as far as they go
 local PALM = 0          -- moves his hand while it drags, metres. Higher (0.03) if it sinks into the road, lower (-0.03) if it floats
 
--- Standing on the seat while just riding along on two wheels: three quick clicks of R3, and two to sit down. bike_tricks.luau
+-- Standing on the seat while just riding along on two wheels: three quick clicks of R3, and two to sit down. BikeLifeTricks.luau
 -- (no throttle then) goes by the same clicks and numbers. The two can't talk to each other, so keep them the same.
 local ON_FLAT = {
   SHORT = 0.35, GAP = 1.0,           -- a tap is shorter than this, and the next begins within this of it, seconds
@@ -249,7 +250,7 @@ local hip = { on = 0, slide = 0 }
 local still = { k = 0, at_ = -99 }
 local NECKS = { "SKEL_NECK_1", "SKEL_NECK_0", "SKEL_NECK_2", "SKEL_NECK0", "SKEL_NECK1", "SKEL_NECK" }
 local STILL_TOO = { tag("SKEL_L_CLAVICLE"), tag("SKEL_R_CLAVICLE"), LEGS[1].toe, LEGS[2].toe }
-vh.on("bikelifevice.still_on", function() still.at_ = clock end)
+part.on("bikelifevice.still_on", function() still.at_ = clock end)
 local function hold_still(k)
   if k > 0 or still.k > 0 then vh.emit("bikelifevice.still", k) end
   still.k = k
@@ -258,14 +259,14 @@ end
 -- The game rocks him about with his very first bone, and his hips hang from that one. The plugin holds them against it,
 -- and puts on what they are moved by from here in the same frame. Only if where it has his hips is where they are seen here.
 local is_still
-vh.on("bikelifevice.still_hips", function(_, v)
+part.on("bikelifevice.still_hips", function(_, v)
   local n = {}
   for w in tostring(v):gmatch("%-?[%d.]+") do n[#n + 1] = tonumber(w) end
   still.hips = #n == 3 and V(n[1], n[2], n[3]) or nil
 end)
 -- On a bicycle his feet go round with the pedals. The plugin says where the game has them, whatever is held of him.
 local pedals = { at_ = -99 }
-vh.on("bikelifevice.still_feet", function(_, v)
+part.on("bikelifevice.still_feet", function(_, v)
   local n = {}
   for w in tostring(v):gmatch("%-?[%d.]+") do n[#n + 1] = tonumber(w) end
   if #n ~= 14 then return end
@@ -1541,7 +1542,7 @@ local function set_hips(shift, turn, bike_axes, frames, out, move, sent)
 end
 
 ---------------------------------------------------------------- dragging a hand
--- The same buttons as in bike_tricks.luau, which locks the camera and shows the popup: hold RB, push the right
+-- The same buttons as in BikeLifeTricks.luau, which locks the camera and shows the popup: hold RB, push the right
 -- stick back. The two scripts can't talk to each other, so the rules here and there have to stay the same.
 local function drag_buttons(pad, tip, up, dt)
   -- One push, one trick. The stick counts even if it was on its way before the button was down.
@@ -2184,7 +2185,7 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
 end
 
 ---------------------------------------------------------------- standing on the seat, on two wheels
--- Quick clicks of R3, which looks behind as well. The same rules as stand_or_sit in bike_tricks.luau.
+-- Quick clicks of R3, which looks behind as well. The same rules as stand_or_sit in BikeLifeTricks.luau.
 function stand.presses(down, bike, tip, wheels, flying, busy, dt)
   local hit = down and not stand.was
   stand.was = down
@@ -2232,7 +2233,7 @@ function stand.along(ped, bike, bike_axes, level, tip, lean, pad, wheels, flying
     stand.up, stand.taps = false, 0
     vh.log(string.format("rider: sitting down, %s (front up %.0f)", air_for > ON_FLAT.AIR and "in the air" or "up on one wheel", deg(tip)))
   end
-  -- A crash ends it too, by the same numbers as crashed() in bike_tricks.luau.
+  -- A crash ends it too, by the same numbers as crashed() in BikeLifeTricks.luau.
   local now, best = vh.native("ENTITY::GET_ENTITY_SPEED", bike), 0
   if type(now) == "number" then
     local kept = { { t = 0, v = now } }
@@ -2274,7 +2275,7 @@ function stand.along(ped, bike, bike_axes, level, tip, lean, pad, wheels, flying
     return
   end
   if stand.e > 0 then
-    vh.emit("bikelifevice.hands_off", 1) -- bike_sound: nobody on the throttle
+    vh.emit("bikelifevice.hands_off", 1) -- sound.lua: nobody on the throttle
     sent = stand_up(ped, bike, out, move, level, bike_axes, frames, tip, dt)
     if stand.failed then stand.failed = nil; vh.bone_transform_clear(ped); let_go(); return end
     for _, a in ipairs(ARMS) do roll_forearm(out, a, a.on_low.way, a.on_low.held, a.on_low.calm) end
@@ -2292,7 +2293,7 @@ end
 
 ---------------------------------------------------------------- every frame
 local watch_at, arms_at = -99, -99
-vh.on_frame(function()
+part.on_frame(function()
   local t = vh.game_time() / 1000
   local dt = t - clock_was
   clock_was = t
@@ -2447,7 +2448,7 @@ vh.on_frame(function()
     drag.log_at = clock + 1.5
     vh.log("rider: two hand drag on")
   end
-  if drag.two or drag.two_e > 0 then vh.emit("bikelifevice.hands_off", 1) end -- bike_sound: nobody on the throttle
+  if drag.two or drag.two_e > 0 then vh.emit("bikelifevice.hands_off", 1) end -- sound.lua: nobody on the throttle
   drag.want = drag.on and drag.was_down and drag.low <= 0 and weight > 0.5 and map and legs_ok and not stand.broken and #spines > 0
   local w = weight * weight * (3 - 2 * weight) * MOVE
 
@@ -2631,5 +2632,4 @@ vh.on_frame(function()
   end
 end)
 
-vh.on_unload(function() let_go() end)
-vh.log("BikeLifeVice rider 1.3.0 ready")
+part.on_unload(function() let_go() end)

@@ -1,7 +1,7 @@
 // BikeWheelSpin 1.2.0-test58 by DatSavageCactus, part of BikeLifeVice (GTA VI 1.0.2.1, ViceHook 0.28.1 or newer)
 // Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 //
-// With the back wheel off the road the throttle spins it up, ready for the wheelie. No native turns a wheel, so bike_tricks
+// With the back wheel off the road the throttle spins it up, ready for the wheelie. No native turns a wheel, so BikeLifeTricks
 // says each frame how fast (bikelifevice.spin, radians a second) and this writes it into the back wheel of the bike you are
 // on. It only ever speeds the wheel up. A frame without the message and it leaves the wheel alone.
 //
@@ -14,8 +14,9 @@
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
+#include "bikelifevice.h"
 typedef void (*Handler)(const char *, const char *, void *);
-static HMODULE self; static uint8_t *game; static void (*say)(const char *);
+static uint8_t *game; static void (*say)(const char *);
 static int (*subscribe)(HMODULE, const char *, Handler, void *); static BOOL (*unsubscribe)(int); static int ids[4];
 static void (*n_init)(uint64_t), (*n_push)(uint64_t); static uint64_t *(*n_call)(void);
 static uint8_t *(*object_of)(const uint64_t *), *(*wheels_of)(uint32_t), *(*wheel_by)(uint8_t *, uint32_t);
@@ -98,7 +99,7 @@ static const char *look_up(void) { // reads the game's wheel functions out of IS
   return memcmp((void *)wheel_by, "\x41\x89\xD0\x41\x8D\x40\xE2", 7) ? "the wheel function has changed" : NULL;
 }
 static void unload(void) { for (int i = 0; i < 4; i++) if (ids[i]) { unsubscribe(ids[i]); ids[i] = 0; } }
-__declspec(dllexport) void ViceHookOnLoad(void) {
+void spin_load(void) {
   if (ids[0]) return; HMODULE v = GetModuleHandleA("ViceHook.dll"); if (!v) return;
   uint8_t *(*base)(void) = (void *)GetProcAddress(v, "getGameBase"); say = (void *)GetProcAddress(v, "logLine");
   subscribe = (void *)GetProcAddress(v, "eventSubscribe"); unsubscribe = (void *)GetProcAddress(v, "eventUnsubscribe");
@@ -109,9 +110,6 @@ __declspec(dllexport) void ViceHookOnLoad(void) {
   if (why) { char l[120]; snprintf(l, sizeof l, "BikeWheelSpin: %s, off", why); say(l); return; }
   ids[0] = subscribe(self, "bikelifevice.spin", on_spin, NULL); ids[1] = subscribe(self, "left_vehicle", on_end, NULL);
   ids[2] = subscribe(self, "player_died", on_end, NULL); ids[3] = subscribe(self, "mods_reloading", on_end, NULL);
-  say(ids[0] ? "BikeWheelSpin 1.2.0-test58: on" : "BikeWheelSpin: could not listen, off");
+  say(ids[0] ? "BikeWheelSpin: on" : "BikeWheelSpin: could not listen, off");
 }
-BOOL WINAPI DllMain(HINSTANCE m, DWORD why, LPVOID r) {
-  if (why == DLL_PROCESS_ATTACH) { self = m; DisableThreadLibraryCalls(m); } else if (why == DLL_PROCESS_DETACH && !r) unload();
-  return TRUE;
-}
+void spin_unload(void) { unload(); }

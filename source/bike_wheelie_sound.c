@@ -8,15 +8,16 @@
 // throttle that the game takes for each vehicle; your bike's copy gets those revs.
 //
 // The game throws a rider off once his bike has tipped past about straight up, protected or not, sooner when it is slow. A
-// wheelie on its tail is there: during one that check says no for your bike. bike_tricks sees crashes and loop outs itself.
+// wheelie on its tail is there: during one that check says no for your bike. BikeLifeTricks sees crashes and loop outs itself.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
+#include "bikelifevice.h"
 typedef void (*Handler)(const char *, const char *, void *);
-static HMODULE self; static uint8_t *game; static void (*say)(const char *);
+static uint8_t *game; static void (*say)(const char *);
 static int (*subscribe)(HMODULE, const char *, Handler, void *); static BOOL (*unsubscribe)(int); static int ids[5], hook, hook_up, hook_off, hook_tip, hook_hit;
 static int (*hook_install)(HMODULE, void *, void *, void **, const void *, int); static BOOL (*hook_remove)(int);
 static void (*n_init)(uint64_t), (*n_push)(uint64_t); static uint64_t *(*n_call)(void);
@@ -121,7 +122,7 @@ static const uint8_t B_COPY[16] = {0x41,0x57,0x41,0x56,0x56,0x57,0x55,0x53,0x48,
 static const uint8_t B_OBJ[8] = {0x56,0x48,0x83,0xec,0x20,0xe8,0x76,0x22}, B_VEH[5] = {0xe9,0x0b,0,0,0};
 static const uint8_t B_FIND[13] = {0x56,0x31,0xc0,0x85,0xc9,0x74,0x4b,0x8b,0x15,0xef,0xd3,0x81,0x05};
 static void unload(void) { back(); mine = 0; riding = 0; if (hook) hook_remove(hook); if (hook_up) hook_remove(hook_up); if (hook_off) hook_remove(hook_off); if (hook_tip) hook_remove(hook_tip); if (hook_hit) hook_remove(hook_hit); if (hook || hook_up || hook_off || hook_tip || hook_hit) Sleep(30); hook = hook_up = hook_off = hook_tip = hook_hit = 0; for (int i = 0; i < 5; i++) if (ids[i]) { unsubscribe(ids[i]); ids[i] = 0; } }
-__declspec(dllexport) void ViceHookOnLoad(void) {
+void sound_load(void) {
   if (ids[0]) return; HMODULE v = GetModuleHandleA("ViceHook.dll"); if (!v) return;
   uint8_t *(*base)(void) = (void *)GetProcAddress(v, "getGameBase"); say = (void *)GetProcAddress(v, "logLine");
   subscribe = (void *)GetProcAddress(v, "eventSubscribe"); unsubscribe = (void *)GetProcAddress(v, "eventUnsubscribe");
@@ -141,9 +142,6 @@ __declspec(dllexport) void ViceHookOnLoad(void) {
   }
   { char l[120]; snprintf(l, sizeof l, "BikeWheelieSound: staying on: flip %d, coming off %d, tipped %d, hitting the road %d", !!hook_up, !!hook_off, !!hook_tip, !!hook_hit); say(l); }
   if (hook) ids[4] = subscribe(self, "bikelifevice.revs", on_revs, NULL);
-  say(!ids[0] ? "BikeWheelieSound: could not listen, off" : hook ? "BikeWheelieSound 1.2.0: on, with revs" : "BikeWheelieSound 1.2.0: on, but could not reach the engine sound");
+  say(!ids[0] ? "BikeWheelieSound: could not listen, off" : hook ? "BikeWheelieSound: on, with revs" : "BikeWheelieSound: on, but could not reach the engine sound");
 }
-BOOL WINAPI DllMain(HINSTANCE m, DWORD why, LPVOID r) {
-  if (why == DLL_PROCESS_ATTACH) { self = m; DisableThreadLibraryCalls(m); } else if (why == DLL_PROCESS_DETACH && !r) unload();
-  return TRUE;
-}
+void sound_unload(void) { unload(); }

@@ -1,6 +1,7 @@
--- BikeLifeVice Wheelie Sound by DatSavageCactus: tells BikeWheelieSound.asi when you are in a wheelie, and
--- revs the engine while brake and throttle are held in one: the clutch is in, bike_tricks takes the drive away.
+-- BikeLifeVice by DatSavageCactus: tells the plugin when you are in a wheelie, and
+-- revs the engine while brake and throttle are held in one: the clutch is in, BikeLifeTricks takes the drive away.
 -- Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
+local part = require("part")("sound")
 local BIKES = {}
 for _, n in ipairs({ "sanchez", "manchez", "enduro", "cliffhanger", "double", "carbonrs", "alvinov1", "lectro", "esskey", "aphid",
   -- off until their plates are done: "nimbe", "ragno". Out for now: "fcr"
@@ -13,7 +14,7 @@ local NEW = { [0x303FCE14BF767611] = "alvinov1", [0xA4E829B7E368EF47] = "nimbe",
 local QUADS = { blazer4 = true }
 local quad = false
 local on, left, bike, ours, engine = false, 0, nil, false, false
-local STICK = 0.25 -- a trick starts with the stick, as in bike_tricks. A jump or a bump in normal riding is left alone
+local STICK = 0.25 -- a trick starts with the stick, as in BikeLifeTricks. A jump or a bump in normal riding is left alone
 local flew, flew_at = 0, nil -- how long it has been in the air
 
 local function in_wheelie()
@@ -40,14 +41,14 @@ end
 -- The clutch. The revs climb and drop on their own, like an engine with nothing to push.
 local revs, was, pulls, before = nil, nil, 0, 0
 
--- Up by the tail bike_tricks keeps the throttle from the game, so the back wheel doesn't spin. The engine still sounds like
+-- Up by the tail BikeLifeTricks keeps the throttle from the game, so the back wheel doesn't spin. The engine still sounds like
 -- you are on it: only the sound gets these revs, the engine itself is left alone.
 local tail, loud = false, nil
-vh.on("bikelifevice.tail", function(_, v) tail = v == true or v == 1 end)
+part.on("bikelifevice.tail", function(_, v) tail = v == true or v == 1 end)
 -- With both his hands on the road, or standing up on two wheels, there is nobody on the throttle: no revs from it either and
--- no prespinning. bike_rider says so every frame. (Just riding, the engine is quiet as bike_tricks keeps the throttle from the game.)
+-- no prespinning. rider.lua says so every frame. (Just riding, the engine is quiet as BikeLifeTricks keeps the throttle from the game.)
 local hands_off = 0
-vh.on("bikelifevice.hands_off", function() hands_off = 3 end)
+part.on("bikelifevice.hands_off", function() hands_off = 3 end)
 local function tail_sound(pad)
   if not (tail and pad and pad.rt > 0.06) then
     if loud then loud = nil; vh.emit("bikelifevice.revs", 0) end
@@ -64,7 +65,7 @@ local function clutch()
   local pad = on and engine and bike and hands_off <= 0 and vh.pad()
   local need = revs and 0.06 or 0.12
   if not pad or pad.lt <= need or pad.rt <= need then
-    if revs and pulls <= 5 then vh.log(string.format("bike_sound: clutch out, revs were at %.0f, the game had them at %.0f", revs * 9.549, before * 9.549)) end
+    if revs and pulls <= 5 then vh.log(string.format("sound: clutch out, revs were at %.0f, the game had them at %.0f", revs * 9.549, before * 9.549)) end
     if revs then vh.emit("bikelifevice.revs", 0) end
     revs, was = nil, nil
     tail_sound(pad)
@@ -72,7 +73,7 @@ local function clutch()
   end
   local now, idle, top = vh.game_field(bike, "vehicle.engine.speed"), vh.game_field(bike, "vehicle.engine.idle_speed"), vh.game_field(bike, "vehicle.engine.redline_speed")
   if not (now and idle and top) or top <= idle or top > 3000 then
-    if pulls == 0 then pulls = 1; vh.log("bike_sound: this bike's revs can't be read") end
+    if pulls == 0 then pulls = 1; vh.log("sound: this bike's revs can't be read") end
     return
   end
   local t = vh.game_time() / 1000
@@ -81,7 +82,7 @@ local function clutch()
   if not revs then
     revs = math.max(idle, math.min(now, top))
     pulls = pulls + 1
-    if pulls <= 5 then vh.log(string.format("bike_sound: clutch in at %.0f rpm (idle %.0f, redline %.0f)", now * 9.549, idle * 9.549, top * 9.549)) end
+    if pulls <= 5 then vh.log(string.format("sound: clutch in at %.0f rpm (idle %.0f, redline %.0f)", now * 9.549, idle * 9.549, top * 9.549)) end
   end
   local gas = math.min(1, (pad.rt - 0.06) / 0.9)
   local goal = idle + (top - idle) * 0.98 * gas
@@ -93,8 +94,8 @@ local function clutch()
 end
 
 -- The throttle in a stoppie, in a hop out of one and while rolling backwards after one: it spins the back wheel up, ready for
--- the wheelie. BikeWheelSpin.asi turns the wheel, BikeWheelieSound.asi lets you hear it. This is here and not in bike_tricks
--- because a VISE script's events don't reach a ViceHook plugin.
+-- the wheelie. The plugin turns the wheel and lets you hear it. This is here and not in BikeLifeTricks
+-- because a VISE script's events don't reach ViceHook.
 local SPIN_FULL = 75 -- radians a second, about 90 km/h at the tread
 local spin, since, clock, spinning, spins = 0, 0, nil, false, 0
 local place, along, broken = nil, 0, false
@@ -152,7 +153,7 @@ local function prespin()
     catch = 0
     vh.emit("bikelifevice.spin", spin * SPIN_FULL)
     vh.emit("bikelifevice.revs", 0.1 + 0.8 * spin)
-    if not spinning and spins < 10 then spins = spins + 1; vh.log("bike_sound: throttle on with the back wheel up or rolling backwards, spinning it") end
+    if not spinning and spins < 10 then spins = spins + 1; vh.log("sound: throttle on with the back wheel up or rolling backwards, spinning it") end
   end
   if spinning and not now then
     vh.emit("bikelifevice.spin", 0)
@@ -161,7 +162,7 @@ local function prespin()
   spinning = now
 end
 
-vh.on_frame(function()
+part.on_frame(function()
   if in_wheelie() then left = 12 else left = left - 1 end -- a few frames more, so a bump doesn't switch it
   local now = left > 0
   if now ~= on then on = now; vh.emit("bikelifevice.wheelie", on) end
@@ -169,7 +170,6 @@ vh.on_frame(function()
   clutch()
   if not broken then -- a mistake in here must not take the rest of the sound with it
     local fine, why = pcall(prespin)
-    if not fine then broken = true; vh.log("bike_sound: the prespin is off: " .. tostring(why)) end
+    if not fine then broken = true; vh.log("sound: the prespin is off: " .. tostring(why)) end
   end
 end)
-vh.log("bike_sound: ready")

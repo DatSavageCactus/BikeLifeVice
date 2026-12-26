@@ -1,4 +1,4 @@
-// BikeRiderStill 0.8-test by DatSavageCactus, part of BikeLifeVice (GTA VI 1.0.2.1, ViceHook 0.28.1 or newer, also 0.33 and 0.34)
+// BikeRiderStill by DatSavageCactus, part of BikeLifeVice (GTA VI 1.0.2.1, ViceHook 0.28.1 or newer, also 0.33 and 0.34)
 // Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 //
 // The game keeps moving the rider about on the bike, and near vertical it does so fast. bike_rider can only see that a
@@ -33,6 +33,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
+#include "bikelifevice.h"
 #ifndef MS
 #define MS
 #endif
@@ -40,7 +41,7 @@ typedef struct { uint64_t a, b; } Ent;
 typedef void (*Handler)(const char *, const char *, void *);
 typedef uint64_t (MS *Local)(float *, const uint8_t *, const uint8_t *, const uint8_t *);
 typedef void (MS *Fill)(void *, void *, const uint8_t *, const uint8_t **);
-static HMODULE self; static uint8_t *game; static void (*say)(const char *);
+static uint8_t *game; static void (*say)(const char *);
 static int (*subscribe)(HMODULE, const char *, Handler, void *); static BOOL (*unsubscribe)(int); static BOOL (*emit)(const char *, const char *); static int ids[7];
 static void (*n_init)(uint64_t); static uint64_t *(*n_call)(void); static void *(*pattern)(const char *, int *);
 static void *(*ent_ptr)(const Ent *); static uint8_t *(*ent_skel)(void *); static int (*ent_bone)(void *, uint32_t);
@@ -406,55 +407,34 @@ static const char *find_him(void) {
   return bones[0].key && got > 15 ? NULL : "his bones aren't where they were expected";
 }
 
-static uint8_t *follow(uint8_t *p) { // through a jump or two
-  for (int i = 0; i < 4 && ok(p); i++) {
-    if (p[0] == 0xe9) p += 5 + *(int32_t *)(p + 1);
-    else if (p[0] == 0xff && p[1] == 0x25) p = *(uint8_t **)(p + 6 + *(int32_t *)(p + 2));
-    else break;
-  }
-  return p;
-}
-static uint8_t *cloth_plugin(void) { // BikeRiderCloth 1.1.2, or null
-  uint8_t *f = follow(game + 0x50894c0); HMODULE m = NULL; if (f == game + 0x50894c0) return NULL;
-  if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)f, &m) || !m || m == self) return NULL;
-  uint8_t *b = (uint8_t *)m; uint8_t *pe = b + U32(b, 0x3c);
-  if (f - b != 0x1db0 || U32(pe, 8) != 0xb3817e07 || U32(pe, 0x50) != 0x1d000) return NULL;
-  return b;
-}
-// It leaves his watch where it is when that is more than 1.5 m from his wrist. In the two hand drag his hand is that far from
-// the bars, so the watch hung over them. Further is fine here: the number is only used for that.
-static void watch_reach(uint8_t *b) {
-  float *far_most = (float *)(b + 0x120f0); DWORD was; if (*far_most != 1.5f) return;
-  if (VirtualProtect(far_most, 4, PAGE_READWRITE, &was)) { *far_most = 3.0f; VirtualProtect(far_most, 4, was, &was); }
-}
-static Fill volatile *cloth_pointer(void) { uint8_t *b = cloth_plugin(); return b ? (Fill volatile *)(b + 0x180f0) : NULL; } // where it keeps the game's own function
-// Where a watch goes, as BikeRiderCloth has it: the bone of his arm, the watch's own bone, how often seen, known or not, then
+// Where a watch goes (Watch), as BikeRiderCloth has it: the bone of his arm, the watch's own bone, how often seen, known or not, then
 // its turn and place on that arm. All = how many bones he has with all he wears: another outfit, another number.
-typedef struct { int arm, bone, seen, known; float q[4], p[3]; } Watch;
 typedef struct { int all; Watch w; } Kept;
 static Kept kept[8]; static int nkept, kept_read;
-static void kept_name(char *f, int n) { f[0] = 0; DWORD l = GetModuleFileNameA(self, f, n - 8); char *d = l ? strrchr(f, '.') : NULL; if (d) strcpy(d, ".txt"); else f[0] = 0; }
-static int watch_fine(const Watch *w, int all) { return w->arm > 0 && w->arm < all && w->bone > 0 && w->bone < all && all <= 4000 && fine(w->q, w->p) && fabsf(w->p[0]) < 0.1f && fabsf(w->p[1]) < 0.1f && fabsf(w->p[2]) < 0.1f; }
+static void kept_name(char *f, int n, const char *name) { f[0] = 0; DWORD l = GetModuleFileNameA(self, f, n - 24); char *d = l ? strrchr(f, '\\') : NULL; if (d) strcpy(d + 1, name); else f[0] = 0; }
+static int watch_fine(const Watch *w, int all) { return w->wrist > 0 && w->wrist < all && w->helper > 0 && w->helper < all && all <= 4000 && fine(w->q, w->p) && fabsf(w->p[0]) < 0.1f && fabsf(w->p[1]) < 0.1f && fabsf(w->p[2]) < 0.1f; }
 static void kept_load(void) {
-  char f[300]; kept_name(f, sizeof f); FILE *h = f[0] ? fopen(f, "r") : NULL; if (!h) return; Kept k; memset(&k, 0, sizeof k);
-  while (nkept < 8 && fscanf(h, "%d %d %d %f %f %f %f %f %f %f", &k.all, &k.w.arm, &k.w.bone, &k.w.q[0], &k.w.q[1], &k.w.q[2], &k.w.q[3], &k.w.p[0], &k.w.p[1], &k.w.p[2]) == 10) if (watch_fine(&k.w, k.all)) kept[nkept++] = k;
+  char f[300]; FILE *h = NULL;
+  for (int i = 0; i < 2 && !h; i++) { kept_name(f, sizeof f, i ? "BikeRiderStill.txt" : "BikeLifeVice.txt"); if (f[0]) h = fopen(f, "r"); } // the second is from before 1.4.0
+  if (!h) return; Kept k; memset(&k, 0, sizeof k);
+  while (nkept < 8 && fscanf(h, "%d %d %d %f %f %f %f %f %f %f", &k.all, &k.w.wrist, &k.w.helper, &k.w.q[0], &k.w.q[1], &k.w.q[2], &k.w.q[3], &k.w.p[0], &k.w.p[1], &k.w.p[2]) == 10) if (watch_fine(&k.w, k.all)) kept[nkept++] = k;
   fclose(h);
 }
 static void kept_save(void) {
-  char f[300]; kept_name(f, sizeof f); FILE *h = f[0] ? fopen(f, "w") : NULL; if (!h) return;
-  for (int i = 0; i < nkept; i++) { Watch *w = &kept[i].w; fprintf(h, "%d %d %d %.6f %.6f %.6f %.6f %.6f %.6f %.6f\n", kept[i].all, w->arm, w->bone, w->q[0], w->q[1], w->q[2], w->q[3], w->p[0], w->p[1], w->p[2]); }
+  char f[300]; kept_name(f, sizeof f, "BikeLifeVice.txt"); FILE *h = f[0] ? fopen(f, "w") : NULL; if (!h) return;
+  for (int i = 0; i < nkept; i++) { Watch *w = &kept[i].w; fprintf(h, "%d %d %d %.6f %.6f %.6f %.6f %.6f %.6f %.6f\n", kept[i].all, w->wrist, w->helper, w->q[0], w->q[1], w->q[2], w->q[3], w->p[0], w->p[1], w->p[2]); }
   fclose(h);
 }
 // One look: 1 = noted something new, 2 = given back, 0 = nothing to do. With BikeRiderCloth's lock held.
-static int watch_look(uint8_t *b) {
-  uint8_t *sk = P(b, 0x18b40); if (!ok(sk)) return 0;
+static int watch_look(Watch *his, uint8_t *sk) {
+  if (!ok(sk)) return 0;
   int all = *(int *)(sk + 0x1d4), r = 0; if (all < 1 || all > 4000) return 0;
   for (int i = 0; i < 2; i++) {
-    Watch *w = (Watch *)(b + 0x18000) + i; Kept *k = NULL; if (w->arm <= 0) continue;
-    for (int j = 0; j < nkept; j++) if (kept[j].all == all && kept[j].w.arm == w->arm) k = &kept[j];
+    Watch *w = his + i; Kept *k = NULL; if (w->wrist <= 0) continue;
+    for (int j = 0; j < nkept; j++) if (kept[j].all == all && kept[j].w.wrist == w->wrist) k = &kept[j];
     if (w->known) {
       if (!watch_fine(w, all)) continue; float d = 0; if (k) for (int c = 0; c < 3; c++) d += fabsf(k->w.p[c] - w->p[c]); if (k) for (int c = 0; c < 4; c++) d += fabsf(k->w.q[c] - w->q[c]);
-      if (k && k->w.bone == w->bone && d < 0.02f) continue;
+      if (k && k->w.helper == w->helper && d < 0.02f) continue;
       if (!k) { if (nkept == 8) { memmove(kept, kept + 1, sizeof(Kept) * 7); nkept--; } k = &kept[nkept++]; }
       k->all = all; k->w = *w; r = 1;
     } else if (k) { *w = k->w; w->seen = 29; w->known = 1; r = 2; } // 29: one short of sure, so it looks for itself as soon as he rides normally
@@ -464,19 +444,18 @@ static int watch_look(uint8_t *b) {
 static void on_watch(const char *name, const char *json, void *ctx) {
   static int broken, told_[3]; if (broken) return;
   __try {
-    uint8_t *b = cloth_plugin(); if (!b) return;
-    watch_reach(b);
+    SRWLOCK *l; uint8_t *sk; if (!cloth_watches(&l, &sk)) return;
     if (!kept_read) { kept_read = 1; kept_load(); }
-    PSRWLOCK l = (PSRWLOCK)(b + 0x18b48); int r = 0; AcquireSRWLockExclusive(l);
-    __try { r = watch_look(b); } __except (EXCEPTION_EXECUTE_HANDLER) { broken = 1; }
+    int r = 0; AcquireSRWLockExclusive(l);
+    __try { Watch *his = cloth_watches(&l, &sk); if (his) r = watch_look(his, sk); } __except (EXCEPTION_EXECUTE_HANDLER) { broken = 1; }
     ReleaseSRWLockExclusive(l);
     if (r == 1) kept_save();
     if (r && told_[r]++ < 6) say(r == 1 ? "BikeRiderStill: where his watch goes is noted" : "BikeRiderStill: his watch wasn't known yet, given what was noted before");
   } __except (EXCEPTION_EXECUTE_HANDLER) { broken = 1; }
 }
-static void dress(void) { // again now and then: that plugin can be loaded again on its own
+static void dress(void) {
   __try {
-    Fill volatile *at = cloth_pointer(); if (!at || *at == h_fill || !ok((void *)*at)) return;
+    Fill volatile *at = (Fill volatile *)cloth_fill(); if (!at || *at == h_fill || !ok((void *)*at)) return;
     o_fill = *at; MemoryBarrier(); *at = h_fill; fill_at = at;
     static int once; if (!once++) say("BikeRiderStill: his clothes are held with him");
   } __except (EXCEPTION_EXECUTE_HANDLER) { }
@@ -565,7 +544,7 @@ static void on_end(const char *name, const char *json, void *ctx) { stop(); }
 static void unload(void) {
   active = 0;
   if (place_at && *place_at == h_local) *place_at = o_local;
-  __try { Fill volatile *at = fill_at ? cloth_pointer() : NULL; if (at && *at == h_fill) *at = o_fill; } __except (EXCEPTION_EXECUTE_HANDLER) { }
+  __try { Fill volatile *at = fill_at; if (at && *at == h_fill) *at = o_fill; } __except (EXCEPTION_EXECUTE_HANDLER) { }
   place_at = NULL; fill_at = NULL;
   for (int i = 0; i < 7; i++) if (ids[i]) { unsubscribe(ids[i]); ids[i] = 0; }
 }
@@ -574,7 +553,7 @@ static const char *look_up(void) {
   if (memcmp(game + 0x526e340, B_PTR, 10) || memcmp(game + 0x4e258a0, B_SKEL, 10) || memcmp(game + 0x4bea240, B_BONE, 10)) return "not the game build it knows";
   ent_ptr = (void *)(game + 0x526e340); ent_skel = (void *)(game + 0x4e258a0); ent_bone = (void *)(game + 0x4bea240); return NULL;
 }
-__declspec(dllexport) void ViceHookOnLoad(void) {
+void still_load(void) {
   if (ids[0]) return; HMODULE v = GetModuleHandleA("ViceHook.dll"); if (!v) return;
   uint8_t *(*base)(void) = (void *)GetProcAddress(v, "getGameBase"); say = (void *)GetProcAddress(v, "logLine");
   subscribe = (void *)GetProcAddress(v, "eventSubscribe"); unsubscribe = (void *)GetProcAddress(v, "eventUnsubscribe"); emit = (void *)GetProcAddress(v, "eventEmit");
@@ -589,12 +568,6 @@ __declspec(dllexport) void ViceHookOnLoad(void) {
   ids[4] = subscribe(self, "bikelifevice.still_push", on_push, NULL);
   ids[5] = subscribe(self, "bikelifevice.watch", on_watch, NULL);
   ids[6] = subscribe(self, "bikelifevice.arms", on_arms, NULL);
-  say(ids[0] ? "BikeRiderStill 0.8-test: on" : "BikeRiderStill: could not listen, off");
+  say(ids[0] ? "BikeRiderStill: on" : "BikeRiderStill: could not listen, off");
 }
-#ifndef TESTING
-BOOL WINAPI DllMain(HINSTANCE m, DWORD why, LPVOID r) {
-  if (why == DLL_PROCESS_ATTACH) { self = m; DisableThreadLibraryCalls(m); }
-  else if (why == DLL_PROCESS_DETACH && !r) { unload(); Sleep(30); }
-  return TRUE;
-}
-#endif
+void still_unload(void) { unload(); Sleep(30); }

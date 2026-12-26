@@ -1,4 +1,4 @@
-// BikeTailTidy 1.3.0-test5 by DatSavageCactus: tail tidies for the Double-T, Carbon RS, Lectro, Alvino V1, Cliffhanger and
+// BikeTailTidy by DatSavageCactus: tail tidies for the Double-T, Carbon RS, Lectro, Alvino V1, Cliffhanger and
 // FCR 1000 (GTA VI 1.0.2.1, ViceHook 0.28.1 or newer)
 // Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 //
@@ -14,8 +14,9 @@
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
+#include "bikelifevice.h"
 
-static HMODULE self; static uint8_t *game; static void (*say)(const char *);
+static uint8_t *game; static void (*say)(const char *);
 static int (*hook_install)(HMODULE, void *, void *, void **, const void *, int); static BOOL (*hook_remove)(int);
 static int hooks[2];
 static inline int ok(const void *p) { uint64_t a = (uint64_t)p; return a > 0x10000 && a < 0x7fffffffffffull; }
@@ -141,7 +142,7 @@ static void undo(uint8_t *sk, const Bike *b) {
 }
 
 // The other bikes. Each has one mod shop option that becomes its tidy; without that option nothing on it is touched.
-typedef struct { int bone, up; uint32_t name; float q[4], p[3], size; } Put; // size 0: shrunk away
+typedef struct { int bone, up; uint32_t name; float q[4], p[3], size[3]; } Put; // size 0: shrunk away
 typedef struct {
   const char *title; int bones, hang; uint32_t hang_name; // everything is placed on the bone `hang`
   struct { uint32_t name; float p[3]; } mark[2];          // two bones and their places, to tell the bike by
@@ -192,7 +193,7 @@ static int option(uint8_t *sk, const Kind *b, int *first) { // where the bones o
 static void place(uint8_t *sk, const Mtx *up, int from, const Put *t, int n) {
   for (int i = 0; i < n; i++) {
     Mtx *g = at(sk, from + t[i].bone, 0), m; if (!g) continue;
-    m = *g; hang(up, t[i].q, t[i].p, &m); for (int a = 0; a < 3; a++) m.s[a] = up->s[a] * (t[i].size ? t[i].size : NONE); set(g, &m);
+    m = *g; hang(up, t[i].q, t[i].p, &m); for (int a = 0; a < 3; a++) m.s[a] = up->s[a] * (t[i].size[a] ? t[i].size[a] : NONE); set(g, &m);
   }
 }
 static int put_kind(uint8_t *sk, const Kind *b, const int *first) {
@@ -265,7 +266,7 @@ static const uint8_t B_PART[17] = {0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x56,
 static const uint8_t B_SKEL[10] = {0x56,0x48,0x83,0xec,0x20,0x48,0x89,0xce,0xe8,0x43};
 static const uint8_t B_DRAW[16] = {0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x56,0x57,0x55,0x53,0x48,0x83,0xec,0x58};
 static void unhook(void) { for (int i = 1; i >= 0; i--) if (hooks[i]) { hook_remove(hooks[i]); hooks[i] = 0; } }
-__declspec(dllexport) void ViceHookOnLoad(void) {
+void tidy_load(void) {
   if (hooks[0]) return;
   HMODULE v = GetModuleHandleA("ViceHook.dll"); if (!v) return;
   uint8_t *(*base)(void) = (void *)GetProcAddress(v, "getGameBase");
@@ -275,11 +276,7 @@ __declspec(dllexport) void ViceHookOnLoad(void) {
   if (memcmp(game + 0x4e258a0, B_SKEL, 10)) { say("BikeTailTidy: not the game build it knows, off"); return; }
   hooks[0] = hook_install(self, game + 0x4f47bd0, h_part, (void **)&o_part, B_PART, 17);
   hooks[1] = hook_install(self, game + 0x4e332b0, h_draw, (void **)&o_draw, B_DRAW, 16);
-  char l[160]; snprintf(l, sizeof l, "BikeTailTidy 1.3.0-test5: %s (%d %d)", hooks[0] && hooks[1] ? "on" : "could not hook, off", hooks[0], hooks[1]);
+  char l[160]; snprintf(l, sizeof l, "BikeTailTidy: %s (%d %d)", hooks[0] && hooks[1] ? "on" : "could not hook, off", hooks[0], hooks[1]);
   if (!hooks[0] || !hooks[1]) unhook(); say(l);
 }
-BOOL WINAPI DllMain(HINSTANCE m, DWORD why, LPVOID r) {
-  if (why == DLL_PROCESS_ATTACH) { self = m; DisableThreadLibraryCalls(m); }
-  else if (why == DLL_PROCESS_DETACH && !r) { unhook(); Sleep(30); }
-  return TRUE;
-}
+void tidy_unload(void) { unhook(); Sleep(30); }

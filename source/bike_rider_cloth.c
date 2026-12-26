@@ -19,6 +19,7 @@
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
+#include "bikelifevice.h"
 
 // ---- working on a pose
 typedef struct { uint32_t tag; int index; float q[4]; float move[3]; uint8_t has_q, has_move; } Bone;
@@ -86,7 +87,6 @@ typedef void (*HookRemove)(int);
 #define MAXB 64
 #define TABLE_ROOM 0x10000
 #define VALUE_ROOM 0x24000
-static HMODULE self;
 static uint8_t *game;
 static void (*say)(const char *);
 static HookInstall hook_install; static HookRemove hook_remove;
@@ -130,7 +130,7 @@ static void refresh(void) {
 typedef uint8_t (*PoseJob)(uint8_t *);
 static PoseJob o_pose;
 static const uint32_t WRIST[2] = { 0x9D9C3D20, 0x0C818530 }; // the last bone of each forearm
-typedef struct { int wrist, helper, seen, known; float q[4], p[3]; } Watch; // q, p: the helper as the wrist sees it
+// Watch: see bikelifevice.h. q, p: the helper as the wrist sees it
 static Watch watch[2] = { { -1, -1 }, { -1, -1 } };
 static uint8_t *w_skel; static ULONGLONG w_moved; static SRWLOCK w_lock = SRWLOCK_INIT;
 static uint32_t w_n, w_lines; static float w_off, w_worst, w_left, w_turn; static ULONGLONG w_when;
@@ -167,7 +167,7 @@ static void learn(const Pose *o, Watch *w) {
 static void put_on(const Pose *o, const Watch *w) {
   float *a = at(o, w->wrist), *b = at(o, w->helper), *root = at(o, 0); if (!w->known || !a || !b || !root || o->parent[w->helper] != 0) return;
   float q[4], p[3], back[4], turn[4], was[3]; on_wrist(w, a, q, p); memcpy(was, b + 4, 12);
-  if (!(gap(p, was) < 1.5f)) return;
+  if (!(gap(p, was) < 3)) return; // that far in the two hand drag
   qconj(b, back); qmul(q, back, turn);
   float off = gap(p, was), deg = 2 * acosf(fminf(1, fabsf(turn[3]))) * 57.29578f; w_n++; w_off += off; if (off > w_worst) w_worst = off; if (deg > w_turn) w_turn = deg;
   static uint8_t mark[4000]; memset(mark, 0, o->n); mark[w->helper] = 1;
@@ -379,7 +379,7 @@ static const uint8_t B_BONE[10] = {0x56,0x57,0x48,0x83,0xec,0x28,0x48,0x85,0xc9,
 static const uint8_t B_POSE[15] = {0x41,0x57,0x41,0x56,0x56,0x57,0x53,0x48,0x83,0xec,0x30,0x48,0x8b,0x41,0x40};
 static void unhook(void) { active = 0; for (int i = 6; i >= 0; i--) if (hooks[i]) { hook_remove(hooks[i]); hooks[i] = 0; } }
 
-__declspec(dllexport) void ViceHookOnLoad(void) {
+void cloth_load(void) {
   if (hooks[0]) return;
   HMODULE v = GetModuleHandleA("ViceHook.dll"); if (!v) return;
   uint8_t *(*base)(void) = (void *)GetProcAddress(v, "getGameBase");
@@ -405,10 +405,9 @@ __declspec(dllexport) void ViceHookOnLoad(void) {
   }
   if (!memcmp(game + 0x48ab3f0, B_POSE, 15)) hooks[6] = hook_install(self, game + 0x48ab3f0, h_pose, (void **)&o_pose, B_POSE, 15);
   if (!hooks[6]) say("BikeRiderCloth: could not hook his bones, his watch will come off his wrist");
-  say("BikeRiderCloth 0.4: on, his clothes and watch follow him");
+  say("BikeRiderCloth: on, his clothes and watch follow him");
 }
-BOOL WINAPI DllMain(HINSTANCE m, DWORD why, LPVOID r) {
-  if (why == DLL_PROCESS_ATTACH) { self = m; DisableThreadLibraryCalls(m); }
-  else if (why == DLL_PROCESS_DETACH && !r) { unhook(); Sleep(30); }
-  return TRUE;
-}
+void cloth_unload(void) { unhook(); Sleep(30); }
+// For bike_rider_still.c, which holds his clothes with him and remembers where his watch goes. Nothing when this is off.
+void *volatile *cloth_fill(void) { return hooks[4] ? (void *volatile *)&o_fill : NULL; }
+Watch *cloth_watches(SRWLOCK **l, uint8_t **sk) { if (!hooks[6]) return NULL; *l = &w_lock; *sk = w_skel; return watch; }

@@ -1,4 +1,4 @@
-// BikeRiderFast 1.1-test, part of BikeLifeVice by DatSavageCactus
+// BikeRiderFast, part of BikeLifeVice by DatSavageCactus
 // Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 //
 // Makes moving a ped's bones cheap in this game.
@@ -9,6 +9,7 @@
 #include <windows.h>
 #include <psapi.h>
 #include <stdio.h>
+#include "bikelifevice.h"
 
 typedef SIZE_T(WINAPI* QueryFn)(LPCVOID, PMEMORY_BASIC_INFORMATION, SIZE_T);
 typedef void (*LogFn)(const char*);
@@ -131,12 +132,9 @@ static void start(void) {
     else if (g_log) g_log(g_slot ? "BikeRiderFast: on" : "BikeRiderFast: could not switch on, nothing changed");
 }
 
-// ViceHook calls this once the plugin is loaded.
-__declspec(dllexport) void ViceHookOnLoad(void) { start(); }
+void fast_load(void) { start(); }
 
-BOOL WINAPI DllMain(HINSTANCE me, DWORD why, LPVOID ending) {
-    if (why == DLL_PROCESS_ATTACH) DisableThreadLibraryCalls(me);
-    if (why == DLL_PROCESS_DETACH && !ending && g_set_slot && *g_set_slot == in_set) { put((QueryFn*)g_set_slot, (QueryFn)(void*)g_real_set); g_set_slot = 0; Sleep(30); }
-    if (why == DLL_PROCESS_DETACH && !ending && g_slot && *g_slot == query) { put(g_slot, g_real); g_slot = 0; Sleep(30); }
-    return TRUE;
+void fast_unload(void) {
+    if (g_set_slot && *g_set_slot == in_set) { put((QueryFn*)g_set_slot, (QueryFn)(void*)g_real_set); g_set_slot = 0; Sleep(30); }
+    if (g_slot && *g_slot == query) { put(g_slot, g_real); g_slot = 0; Sleep(30); }
 }

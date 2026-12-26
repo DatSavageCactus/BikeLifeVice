@@ -1,6 +1,6 @@
--- BikeLifeVice 1.3.0 by DatSavageCactus: the menu
+-- BikeLifeVice 1.4.0-test60 by DatSavageCactus: the menu
 -- Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
--- What the menu looks like: the list, its colors, and the Christmas and New Year's banners. bike_tricks.luau says what is in it.
+-- What the menu looks like: the list, its colors, and the Christmas and New Year's banners. BikeLifeTricks.luau says what is in it.
 -- The pictures are in scripts/bikelifevice, and bikelifevice_art says where each piece is in them.
 
 local Art = require("bikelifevice_art")
@@ -217,7 +217,7 @@ local function sheet(name: string): any
             if ok and p ~= nil and art ~= nil then
                 s = { key = p.key, hash = vise.joaat(p.name), w = art.w, h = art.h, at = art.at, from = art.from, to = art.to }
             else
-                vise.log("bike_tricks: menu picture " .. name .. ".png is missing, the menu does without")
+                vise.log("BikeLifeTricks: menu picture " .. name .. ".png is missing, the menu does without")
             end
         end
         sheets[name] = s
@@ -662,7 +662,7 @@ function Menu.opened()
 end
 function Menu.closed()
     if cost.frames > 30 then
-        vise.log(string.format("bike_tricks: the menu took %.2f ms a frame to draw, %.2f at most, up to %d pieces, %d frames", cost.total / cost.frames, cost.most, cost.pieces, cost.frames))
+        vise.log(string.format("BikeLifeTricks: the menu took %.2f ms a frame to draw, %.2f at most, up to %d pieces, %d frames", cost.total / cost.frames, cost.most, cost.pieces, cost.frames))
     end
 end
 
