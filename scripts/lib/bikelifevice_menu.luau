@@ -1,5 +1,5 @@
 -- BikeLifeVice 1.3.0 by DatSavageCactus: the menu
--- Copyright (c) 2026 DatSavageCactus. All rights reserved. No edits or re-uploads without permission: see LICENSE.
+-- Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 -- What the menu looks like: the list, its colors, and the Christmas and New Year's banners. bike_tricks.luau says what is in it.
 -- The pictures are in scripts/bikelifevice, and bikelifevice_art says where each piece is in them.
 

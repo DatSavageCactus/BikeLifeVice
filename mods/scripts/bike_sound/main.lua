@@ -1,6 +1,6 @@
 -- BikeLifeVice Wheelie Sound by DatSavageCactus: tells BikeWheelieSound.asi when you are in a wheelie, and
 -- revs the engine while brake and throttle are held in one: the clutch is in, bike_tricks takes the drive away.
--- Copyright (c) 2026 DatSavageCactus. All rights reserved. No edits or re-uploads without permission: see LICENSE.
+-- Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 local BIKES = {}
 for _, n in ipairs({ "sanchez", "manchez", "enduro", "cliffhanger", "double", "carbonrs", "alvinov1", "lectro", "esskey", "aphid",
   -- off until their plates are done: "nimbe", "ragno". Out for now: "fcr"

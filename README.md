@@ -171,6 +171,6 @@ The [VI-Emotes](https://github.com/skicarver522/VI-Emotes) project (MIT License)
 
 ## License
 
-Copyright (c) 2026 DatSavageCactus. All rights reserved. Free to download and play. **No edits, re-uploads or reuse of the code without my written permission.** You can change the settings for yourself. The full terms are in [LICENSE](LICENSE).
+Copyright (c) 2026 DatSavageCactus. Open source under the [MIT License](LICENSE): use it, change it and share it, as long as you keep the copyright and license text with it.
 
 Fan-made, with no game files included. Not affiliated with Rockstar Games or Take-Two Interactive.

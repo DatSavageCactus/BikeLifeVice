@@ -1,5 +1,5 @@
 // BikeRiderStill 0.8-test by DatSavageCactus, part of BikeLifeVice (GTA VI 1.0.2.1, ViceHook 0.28.1 or newer, also 0.33 and 0.34)
-// Copyright (c) 2026 DatSavageCactus. All rights reserved. No edits or re-uploads without permission.
+// Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 //
 // The game keeps moving the rider about on the bike, and near vertical it does so fast. bike_rider can only see that a
 // frame late, so a trick pose shook. This holds the game's own part of his pose still while a trick is on, in the same

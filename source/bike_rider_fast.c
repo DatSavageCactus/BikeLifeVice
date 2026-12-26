@@ -1,5 +1,5 @@
 // BikeRiderFast 1.1-test, part of BikeLifeVice by DatSavageCactus
-// Copyright (c) 2026 DatSavageCactus. All rights reserved. No edits or re-uploads without permission: see LICENSE.
+// Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 //
 // Makes moving a ped's bones cheap in this game.
 // ViceHook checks with VirtualQuery that a ped's skeleton is readable, twice per bone, twice a frame.

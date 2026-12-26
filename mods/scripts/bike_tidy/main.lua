@@ -1,5 +1,5 @@
 -- BikeLifeVice Tail Tidy by DatSavageCactus: the mod shop side. BikeTailTidy.asi does the work on the bike.
--- Copyright (c) 2026 DatSavageCactus. All rights reserved. No edits or re-uploads without permission: see LICENSE.
+-- Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 -- The shop's "Street Plate Position" for the Double-T becomes "Tail Tidy". This file only changes its name.
 local NAME = "Tail Tidy"
 local LABELS = { "vehiclemod_double_fairing_r_sprtbk_03", "double_fairing_r_sprtbk_03",

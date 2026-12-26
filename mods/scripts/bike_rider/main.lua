@@ -1,5 +1,5 @@
 -- BikeLifeVice 1.3.0 by DatSavageCactus: the rider
--- Copyright (c) 2026 DatSavageCactus. All rights reserved. No edits or re-uploads without permission: see LICENSE.
+-- Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 -- Moves the rider's body during wheelies and stoppies.
 -- Goes with bike_tricks.luau, which handles the bike. This only touches the rider.
 -- Needs BikeRiderFast.asi in the mods folder, or moving him is very slow.

@@ -1,5 +1,5 @@
 // BikeWheelieSound 1.2.0 by DatSavageCactus, part of BikeLifeVice (GTA VI 1.0.2.1, ViceHook 0.28.1 or newer)
-// Copyright (c) 2026 DatSavageCactus. All rights reserved. No edits or re-uploads without permission: see LICENSE.
+// Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 //
 // Held up past the game's own limit, the back tyre counts as sliding and screeches the whole time. While bike_sound says
 // you are in a wheelie, this turns the game's channel for tyre skids down. The moment it ends the channel is as it was.

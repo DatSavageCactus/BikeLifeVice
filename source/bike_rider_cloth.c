@@ -1,5 +1,5 @@
 // BikeRiderCloth.asi, part of BikeLifeVice 1.1.2 by DatSavageCactus
-// Copyright (c) 2026 DatSavageCactus. All rights reserved. No edits or re-uploads without permission: see LICENSE.
+// Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 //
 // Makes the rider's clothes and watch follow him when the mod moves him.
 //

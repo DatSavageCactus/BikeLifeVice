@@ -1,6 +1,6 @@
 // BikeTailTidy 1.3.0-test5 by DatSavageCactus: tail tidies for the Double-T, Carbon RS, Lectro, Alvino V1, Cliffhanger and
 // FCR 1000 (GTA VI 1.0.2.1, ViceHook 0.28.1 or newer)
-// Copyright (c) 2026 DatSavageCactus. All rights reserved. No edits or re-uploads without permission: see LICENSE.
+// Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 //
 // The bike's plate holder hangs on two bones that move nothing else, and the plate, its lamp and the rear blinkers hang
 // on one of them. Just before the game draws a Double-T this shrinks those two to nothing and gives the plate and the
