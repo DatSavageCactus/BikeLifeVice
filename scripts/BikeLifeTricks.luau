@@ -526,8 +526,9 @@ end
 -- In a wheelie: hold TRICK_BUTTON and push the right stick to turn a trick on. The camera stays put
 -- while it is held. Let go and the camera is yours again while the trick carries on, until the wheelie ends or
 -- the same push turns it off. The hand drag takes one push more: the second puts the other hand down too.
+-- Back: hand drag. Up: no-hander, both hands off the bars and out to the sides, sitting down.
 ------------------------------------------------------------------------------
-local TRICKS: { [string]: string } = { back = "Hand drag", forward = "Trick forward", left = "Trick left", right = "Trick right" }
+local TRICKS: { [string]: string } = { back = "Hand drag", forward = "No-hander", left = "Trick left", right = "Trick right" }
 -- the game's own controls, by the hash of their names
 local CAMERA = { 0xA987235F, 0xD2047988, 0xC0651D40, 0x8ED92E16, 0x08F8BC6D, 0xA1EB1353, 0xB6F3E4FE, 0x482560EE } -- INPUT_LOOK_LR, _UD, _UP/DOWN/LEFT/RIGHT_ONLY, INPUT_VEH_GUN_LR, _UD
 -- what the button does in the game: headlights and ducking on B, shooting and the handbrake on RB. Off in a wheelie
@@ -541,6 +542,7 @@ local clutch, clutch_logged = false, 0
 -- The hand drag needs the front up a bit. bike_rider (ViceHook) moves his hand and goes by the same buttons and
 -- numbers, as the two scripts can't talk to each other: DRAG_FROM and DRAG_TO there.
 local DRAG_FROM, DRAG_TO = 24, 18
+local FREE_FROM, FREE_TO = 16, 10 -- the same for the no-hander, which needs less room
 local drag_down, drag_low = false, 0.0 -- has his hand been down, and how long the front has been too low for it
 -- Standing on the seat (a tap of R3) is bike_rider's too. Followed here, as there is no hand drag while he stands.
 local STAND_BUTTONS = { "RS", "R3" } -- whichever of the two VODKA knows it by
@@ -549,6 +551,9 @@ local stand_free = true -- false while he stands, or gets back down, from standi
 
 local trick: string? = nil
 local both_hands = false -- the hand drag with the other hand down too
+local function no_hands(): boolean -- nobody holds the bars
+    return trick == "forward" or (trick == "back" and both_hands)
+end
 local loose = 0.0 -- both hands off: 1 = the bike leans but hardly turns with it
 local LOOSE_TURN = 0.2 -- how much of the steering is left then
 local hands_off = 0.0 -- nobody on the throttle: how much longer, as his hands take a moment to get back to the bars
@@ -584,7 +589,7 @@ local function follow_stand(up: number, dt: number)
     stand_held = if held then stand_held + dt else 0.0
     if tapped and stand_free and entry ~= nil and not entry.style.pedals and not entry.style.no_stand and (standing or (up > 14 and up < 104)) then
         standing = not standing
-        if standing and trick == "back" then
+        if standing and (trick == "back" or trick == "forward") then
             trick = nil
         end
     end
@@ -728,9 +733,9 @@ local function trick_controls(dt: number)
     end
     local up = math.deg(pitch_now)
     follow_stand(up, dt)
-    if trick == "back" then
-        drag_down = drag_down or up > DRAG_FROM
-        drag_low = if drag_down and up < DRAG_TO then drag_low + dt else 0.0
+    if trick == "back" or trick == "forward" then
+        drag_down = drag_down or up > (if trick == "back" then DRAG_FROM else FREE_FROM)
+        drag_low = if drag_down and up < (if trick == "back" then DRAG_TO else FREE_TO) then drag_low + dt else 0.0
         if drag_low > 0.3 then
             trick = nil
         end
@@ -758,10 +763,11 @@ local function trick_controls(dt: number)
             elseif trick == way then
                 popup(trick_name(way) .. " off", 1.5)
                 trick = nil
-            elseif way == "back" and (standing or upright.on) then
-                popup("Sit down to drag a hand", 1.5)
+            elseif (way == "back" or way == "forward") and (standing or upright.on) then
+                popup(if way == "back" then "Sit down to drag a hand" else "Sit down for a no-hander", 1.5)
             else
                 trick, both_hands = way, false
+                drag_down, drag_low = false, 0.0 -- from one straight into the other: it starts over
                 popup(TRICKS[way] .. " on", 1.5)
             end
             vise.log("BikeLifeTricks: stick " .. way .. ", trick now " .. tostring(trick) .. (if trick ~= nil and both_hands then ", both hands" else ""))
@@ -1264,7 +1270,7 @@ local function ride(raw_dt: number)
         gas = pedalling(gas, dt)
     end
     local brake = vise.input.pad_axis("LT")
-    hands_off = if mode ~= "wheelie" then 0.0 elseif trick == "back" and both_hands then 0.6 else math.max(0, hands_off - dt)
+    hands_off = if mode ~= "wheelie" then 0.0 elseif no_hands() then 0.6 else math.max(0, hands_off - dt)
     stand_or_sit(style, ped, pitch, in_air, all_wheels, dt)
     lean_round(veh, speed, rate_y, dt)
     if (hands_off > 0 or upright.no_gas > 0) and not style.pedals then
@@ -2223,7 +2229,7 @@ end
 
 -- Points a second for what is going on. A trick counts as one more in the combo after half a second of it.
 -- Hops earn nothing and aren't shown: they only take you from one trick to the next.
-local POINTS = { Wheelie = 100, Stoppie = 150, ["Seat stand"] = 150, ["Hand drag"] = 200, ["Two hand drag"] = 350 }
+local POINTS = { Wheelie = 100, Stoppie = 150, ["Seat stand"] = 150, ["Hand drag"] = 200, ["Two hand drag"] = 350, ["No-hander"] = 250 }
 local function count_tricks(dt: number)
     screen.left = math.max(0, screen.left - dt)
     if screen.left <= 0 then
@@ -2242,7 +2248,7 @@ local function count_tricks(dt: number)
     end
     local now: string? = nil
     if mode == "wheelie" and pitch_now > math.rad(12) then
-        now = if trick == "back" and drag_down then trick_name("back") elseif standing then "Seat stand" else "Wheelie"
+        now = if (trick == "back" or trick == "forward") and drag_down then trick_name(trick) elseif standing then "Seat stand" else "Wheelie"
     elseif mode == "stoppie" then
         now = "Stoppie"
     end
