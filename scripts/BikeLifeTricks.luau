@@ -1,4 +1,4 @@
--- BikeLifeVice 1.4.0-test61 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
+-- BikeLifeVice 1.4.0-test62 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
 -- Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 -- Slow wheelies you balance yourself, plus stoppies, on chosen bikes only.
 --
@@ -59,6 +59,8 @@ type Style = {
     basic: boolean?, -- basic wheelies only: three wheels, so it stays level, and the game never lifts its front, so the mod does
     quad: boolean?, -- four wheels: the two on the road hold it level sideways, so it steers without leaning and doesn't tip over
     hop: number?, -- how high it hops unless the menu says otherwise, cm
+    no_hop: boolean?, -- too heavy to hop: B is the game's
+    heavy: number?, -- how much harder than others its front is to get up, below the balance point. It takes its time, too
     no_stand: boolean?, -- he doesn't stand on the seat of this one
     tank: boolean?, -- a sport bike, with a tank to sit on: the high chair. The same bikes in rider.lua: SIT.TANK
 }
@@ -79,6 +81,7 @@ local STYLES: { [string]: Style } = {
     boomazoom = { label = "Boomazoom", balance = 44, max = 52, over = 63, lift = 40, assist = 6, stoppie = 0, basic = true },
     -- Guesses, to be tuned in the game: where it balances with the rider on it, and where the rack behind the seat gets to the road.
     quad = { label = "Quad", balance = 52, max = 76, over = 88, tail = 74, lift = 75, assist = 6, stoppie = 35, quad = true, hop = 6 },
+    big_quad = { label = "Quad", balance = 52, max = 76, over = 88, tail = 74, lift = 34, assist = 6, stoppie = 35, quad = true, no_hop = true, heavy = 0.5 },
     cruiser = { label = "Cruiser", balance = 36, max = 54, over = 65, lift = 65, assist = 6, stoppie = 35, pedals = true },
 }
 
@@ -106,7 +109,7 @@ local BIKES: { [string]: string } = {
     cruiser = "tall",
     lombike = "cruiser",
     blazer4 = "quad", -- the Nagasaki Street Blazer
-    verus = "quad", -- the Dinka Verus, the lifeguards' and the police's too
+    verus = "big_quad", -- the Dinka Verus, the lifeguards' and the police's too
 }
 
 ------------------------------------------------------------------------------
@@ -533,11 +536,11 @@ end
 -- a click of R3 ends the trick. From the hand drag a second push puts the other hand down too, and up brings it back.
 -- Back: hand drag. Up: no-hander, both hands off the bars and out to the sides, sitting down. Up twice, quickly: high
 -- chair, on the tank with his legs over the bars, without the no-hander first. Left: side saddle, both legs on that side.
--- Right: kneeling, one knee on the seat, the other leg out. In those three his hands stay on the bars, so there is throttle.
+-- Right: knee knocker, up over the seat on one knee, the other foot on its peg. In those three his hands stay on the bars, so there is throttle.
 -- The high chair is for sport bikes. It also starts in a stoppie and for a moment after either (HOP_AFTER), and it stays on
 -- when the bike comes down, until a click of R3.
 ------------------------------------------------------------------------------
-local TRICKS: { [string]: string } = { back = "Hand drag", forward = "No-hander", chair = "High chair", left = "Side saddle", right = "Kneeling" }
+local TRICKS: { [string]: string } = { back = "Hand drag", forward = "No-hander", chair = "High chair", left = "Side saddle", right = "Knee knocker" }
 -- the game's own controls, by the hash of their names
 local CAMERA = { 0xA987235F, 0xD2047988, 0xC0651D40, 0x8ED92E16, 0x08F8BC6D, 0xA1EB1353, 0xB6F3E4FE, 0x482560EE } -- INPUT_LOOK_LR, _UD, _UP/DOWN/LEFT/RIGHT_ONLY, INPUT_VEH_GUN_LR, _UD
 -- what the button does in the game: headlights and ducking on B, shooting and the handbrake on RB. Off in a wheelie
@@ -915,7 +918,7 @@ local function hop_pressed(style: Style, dt: number): boolean
         keep_lights(ab.b, dt)
         return false
     end
-    if style.pedals or style.basic then
+    if style.pedals or style.basic or style.no_hop then
         return false
     end
     if hop_ours or hop_left_for > 0 then
@@ -1632,9 +1635,9 @@ local function ride(raw_dt: number)
         local lifts = style.basic == true and steady and all_wheels and lean > 0.5 and gas > 0.3 and brake < 0.05 and speed >= START_SPEED and math.abs(from_road) < 8
         local seated = not upright.on -- standing on the seat, the stick back over a bump only leans him
         if four.on then
-            local ask = steady and all_wheels and roll_back == nil and lean > 0.8 and math.abs(steer) < 0.5 and gas > 0.5 and brake < 0.05 and speed >= START_SPEED and math.abs(from_road) < 8
+            local ask = steady and all_wheels and roll_back == nil and lean > 0.8 and math.abs(steer) < 0.5 and gas > (if style.heavy then 0.85 else 0.5) and brake < 0.05 and speed >= START_SPEED and math.abs(from_road) < 8
             four.asked = if ask then four.asked + dt else 0.0
-            lifts = four.asked > 0.15
+            lifts = four.asked > (if style.heavy then 0.45 else 0.15)
         end
         local front_off, back_off = not all_wheels, not all_wheels
         if four.on then -- one of four in a dip isn't an axle off the ground
@@ -1659,8 +1662,8 @@ local function ride(raw_dt: number)
             vise.log(string.format("BikeLifeTricks: wheelie out of a backwards roll at %.1f m/s, wheel prespun to %.0f%%", roll_back or 0, prespin.spin * 100))
         end
         if lifts and not launch then
-            target_rate = math.max(target_rate, math.rad(32))
-            prespin.launch = 0.6
+            target_rate = math.max(target_rate, math.rad(if style.heavy then 18 else 32))
+            prespin.launch = if style.heavy then 1.2 else 0.6
         end
         protect(ped)
         vise.log(string.format("BikeLifeTricks: %s sensed, pitch %.0f speed %.1f", mode, up, speed))
@@ -1754,9 +1757,16 @@ local function ride(raw_dt: number)
                 local ok_t, rt = pcall(vise.input.pad_axis, "RT")
                 local bite = clamp(((if ok_t and hands_off <= 0 and upright.no_gas <= 0 then rt else gas) - BITE_FROM) / (BITE_FULL - BITE_FROM), 0, 1)
                 local near = clamp((pitch - balance * 0.68) / (balance * 0.17), 0, 1)
+                if style.heavy then
+                    bite = clamp((gas - 0.4) / 0.5, 0, 1) -- a touch of throttle isn't enough for this one
+                end
                 lift_by = 0.15 + 0.85 * math.max(bite, near)
             end
             local you = 0.6 * math.max(0, 1 - strength) * math.max(0, math.min(lean, brake)) + strength * (3.5 * lean * lift_by - 3 * down * down) - 22 * drop + 1.4 * gas * (1 - 0.85 * help) - 3.2 * strength * brake * (if clutch then 1 - 0.85 * help else 1)
+            -- All that weight in front: it pulls the front down until close to the balance point, and from there it is like any other.
+            if style.heavy then
+                fall -= style.heavy * clamp((balance * 0.85 - pitch) / math.rad(20), 0, 1) * (1 - help)
+            end
             target_rate += (fall + you - (2 + 2.5 * HELP + 3 * help) * target_rate) * dt
             if dragging and target_rate > 0 then
                 target_rate *= 1 - (if style.scrape then 9 else 5) * dt -- the scraping tail slows the tip: your chance to save it
@@ -1851,7 +1861,7 @@ local function ride(raw_dt: number)
             local push = if style.pedals then 2.2 * math.max(0, 1 - hold_speed / 9) else engine_pull(entry, hold_speed)
             local idle = if style.pedals then 1 else 1 - gas -- coasting and scraping only slow it with the throttle off
             if along >= forward and prespin.along == nil then -- still coming out of a backwards roll it has its own pull, below
-                hold_speed += gas * push * (if style.pedals then 1 else 1 + MORE_PULL * gas) * dt
+                hold_speed += gas * push * (if style.pedals then 1 else 1 + (if style.heavy then 0 else MORE_PULL) * gas) * dt
             end
             -- Off the gas the engine holds it back, more at speed. A bicycle has none and rolls on.
             local coast = if style.pedals then 0.4 else SLOW.COAST + SLOW.FAST * hold_speed
@@ -1908,7 +1918,7 @@ local function ride(raw_dt: number)
         if four.on then
             -- Two wheels on the road hold it level with it. What the road does to it sideways is passed on, calmed a little.
             roll_rate = clamp(rate_r * 0.9, -2, 2) + clamp((four.side - roll) * 1.5, -0.4, 0.4)
-            turn = -turn_in * TURN * math.min(1.6, four.turn / math.max(speed, 1)) * clamp(0.3 + speed / 3, 0.3, 1) * (1 - (1 - LOOSE_TURN) * loose)
+            turn = -turn_in * TURN * math.min(1.6, four.turn * (if style.heavy then 0.7 else 1) / math.max(speed, 1)) * clamp(0.3 + speed / 3, 0.3, 1) * (1 - (1 - LOOSE_TURN) * loose)
         end
         -- The game steers too, hard at speed. Learn what it adds on top and take it back off.
         local off = turn - rate_y
@@ -1984,7 +1994,7 @@ local function ride(raw_dt: number)
             wanted = math.rad(math.min(most, wanted)) * hold
             local steep = -target
             if wanted > steep then
-                steep = approach(steep, wanted, math.rad(30 + 35 * push + 30 * brake) * hold * dt)
+                steep = approach(steep, wanted, math.rad(30 + 35 * push + 30 * brake) * hold * (if style.heavy then 0.6 else 1) * dt)
             else -- easing off lets it sink, slowly while you still lean on it
                 steep = approach(steep, wanted, math.rad(55 - 43 * near * math.min(1, push * 2.5)) * dt)
             end
@@ -2026,7 +2036,7 @@ local function ride(raw_dt: number)
                 call("ENTITY::SET_ENTITY_VELOCITY", "h,v3->", veh, ux, uy, rise_by)
             end
         end
-        local swing = if four.on then math.min(math.rad(95), 2 * four.turn / math.max(speed, 1)) else math.rad(95) -- two tyres don't pivot as easily at speed
+        local swing = if four.on then math.min(math.rad(95), 2 * four.turn * (if style.heavy then 0.7 else 1) / math.max(speed, 1)) else math.rad(95) -- two tyres don't pivot as easily at speed
         -- Swinging round slides both front tyres, and that would tip it over sideways: it is held level then.
         local sliding = false
         if four.on then
@@ -2120,13 +2130,13 @@ end
 local TRICK_LIST = {
     { "Wheelie", "Stick back + RT", "Left stick back and gas. Balance it with the left stick, the gas and the rear brake (LT)." },
     { "Stoppie", "Stick forward + LT", "Left stick forward and a light brake while rolling. Not on the Boomazoom." },
-    { "Bunny hop", HOP_BUTTON, "In a wheelie or stoppie, or just after one. Lean to pick the wheel it lands on. Not on bicycles or the Boomazoom." },
+    { "Bunny hop", HOP_BUTTON, "In a wheelie or stoppie, or just after one. Lean to pick the wheel it lands on. Not on bicycles, the Boomazoom or the Verus." },
     { "Hand drag", TRICK_BUTTON .. " + right stick down", "In a wheelie: one hand down to the road. The same again puts the other one down too. Click the right stick to end it." },
     { "Two hand drag", "Hand drag, then again", TRICK_BUTTON .. " + right stick down a second time. No gas with no hands on the bars. Right stick up: back to one hand. Click it to end it." },
     { "No-hander", TRICK_BUTTON .. " + right stick up", "In a sitting wheelie: both hands off the bars. No gas meanwhile. Click the right stick to end it." },
     { "High chair", TRICK_BUTTON .. " + right stick up x2", "Sport bikes only. Two quick pushes in a wheelie or stoppie, or just after one: up on the tank. Stays on when you come down. Click the right stick to end it." },
     { "Side saddle", TRICK_BUTTON .. " + right stick left", "In a sitting wheelie: both legs over to the left side. Not on bicycles or the Aphid." },
-    { "Kneeling", TRICK_BUTTON .. " + right stick right", "In a sitting wheelie: one knee on the seat, the other leg out. Not on bicycles or the Aphid." },
+    { "Knee knocker", TRICK_BUTTON .. " + right stick right", "In a sitting wheelie: up on one knee on the seat, the other foot on its peg. Not on bicycles or the Aphid." },
     { "End a trick", "Click right stick", "In any of the tricks with " .. TRICK_BUTTON .. ": he sits back down normally." },
     { "Seat stand", "Click right stick", "One click in a plain wheelie to stand on the seat, one more to sit down. Not on bicycles or the Aphid." },
     { "Stand while riding", "Click right stick x3", "Three quick clicks with both wheels down, one to sit down. No gas meanwhile. Not on bicycles or the Aphid." },
@@ -2139,6 +2149,9 @@ local function bike_row(label: string, help: string, unit: string, step: number,
         value = function()
             if entry == nil then
                 return nil, "get on a bike"
+            end
+            if kept == hops and entry.style.no_hop then
+                return nil, "too heavy to hop"
             end
             local v = (kept[entry.name] or usual(entry.style)) * scale
             return v, string.format("%.0f", v) .. unit
@@ -2371,7 +2384,7 @@ end
 
 -- Points a second for what is going on. A trick counts as one more in the combo after half a second of it.
 -- Hops earn nothing and aren't shown: they only take you from one trick to the next.
-local POINTS = { Wheelie = 100, Stoppie = 150, ["Seat stand"] = 150, ["Hand drag"] = 200, ["Two hand drag"] = 350, ["No-hander"] = 250, ["High chair"] = 300, ["Side saddle"] = 250, Kneeling = 200 }
+local POINTS = { Wheelie = 100, Stoppie = 150, ["Seat stand"] = 150, ["Hand drag"] = 200, ["Two hand drag"] = 350, ["No-hander"] = 250, ["High chair"] = 300, ["Side saddle"] = 250, ["Knee knocker"] = 200 }
 local function count_tricks(dt: number)
     screen.left = math.max(0, screen.left - dt)
     if screen.left <= 0 then
@@ -2501,4 +2514,4 @@ vise.on_unload(function(reason: string)
     end
 end)
 
-vise.log("BikeLifeTricks: BikeLifeVice 1.4.0-test61 ready")
+vise.log("BikeLifeTricks: BikeLifeVice 1.4.0-test62 ready")

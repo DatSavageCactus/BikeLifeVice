@@ -49,8 +49,9 @@ local SIT = {
     from = { 0.08, 0.3 }, over = 0.13, wide = 24, toes = 35 }, -- on the tank, his legs over the bars. over: that far over the grips
   side = { name = "side saddle", ahead = 0.05, up = 0.01, out = 0.05, back = 97, open = { 30, 88 }, turn = 66, twist = 20, share = 0.4,
     from = { 0, 0.16 }, toes = 28 }, -- both legs on the left. turn: his hips, twist: his shoulders
-  kneel = { name = "kneeling", ahead = 0.12, up = 0.065, over = 0.25, out = 0.03, back = 95, open = { 28, 80 }, least = 4, turn = -8, twist = 0, share = 0.75,
-    from = { 0.05, 0.12 }, toes = 40 }, -- his left knee on the seat, his right leg out. ahead and up: his knee, over: his hips over the back of the seat
+  kneel = { name = "knee knocker", knee = 0.065, back = 80, open = { 16, 80 }, over = 26, turn = 8, twist = 0, share = 0.85,
+    from = { 0.05, 0 }, toes = 66 }, -- his left knee on the seat with his foot back over the tail, his right foot on its peg. knee: how thick
+    -- his knee is, over: how far his hips are behind being right over it, seen from the road, degrees
 }
 -- The high chair is for sport bikes: the ones with "tank" in BikeLifeTricks.luau.
 SIT.TANK = {
@@ -60,14 +61,17 @@ SIT.TANK = {
   [0x3E6C5CF47EB6609D] = true, -- lectro
   [0x074C429DDE950BC5] = true, -- sfb1000
 }
--- How much higher the back of the seat is than where he sits, metres, from the bikes' own models. Others: 0.06.
-SIT.BACK = {
-  [0xBBE573F0B7DA49A8] = 0.09, -- double
-  [0x303FCE14BF767611] = 0.21, -- alvinov1
-  [0x736D06980A834213] = 0.13, -- carbonrs
-  [0x3E6C5CF47EB6609D] = 0.19, -- lectro
-  [0x074C429DDE950BC5] = 0.18, -- sfb1000
+-- How high the seat and the tail are along the bike's middle, metres from there, from the bikes' own models: every 10 cm from 85 cm
+-- behind it to 25 cm ahead. The others: as far under his hips as on the Double-T, a little higher at the back.
+SIT.TOP = {
+  [0xBBE573F0B7DA49A8] = { 0.40, 0.39, 0.39, 0.35, 0.32, 0.30, 0.28, 0.39, 0.43, 0.46, 0.48, 0.46 }, -- double
+  [0x303FCE14BF767611] = { 0.45, 0.50, 0.51, 0.49, 0.38, 0.33, 0.31, 0.31, 0.40, 0.43, 0.45, 0.44 }, -- alvinov1
+  [0x736D06980A834213] = { 0.40, 0.42, 0.42, 0.41, 0.39, 0.31, 0.29, 0.27, 0.42, 0.46, 0.46, 0.45 }, -- carbonrs
+  [0x3E6C5CF47EB6609D] = { 0.45, 0.51, 0.49, 0.46, 0.37, 0.32, 0.30, 0.29, 0.39, 0.43, 0.42, 0.41 }, -- lectro
+  [0x074C429DDE950BC5] = { 0.46, 0.47, 0.47, 0.40, 0.34, 0.29, 0.28, 0.33, 0.40, 0.44, 0.44, 0.42 }, -- sfb1000
+  [0x0664E3ECEF2012C2] = { 0.20, 0.25, 0.26, 0.28, 0.27, 0.22, 0.20, 0.19, 0.21, 0.27, 0.35, 0.38 }, -- cliffhanger
 }
+SIT.UNDER = 0.21 -- the seat is this far under his hips when he sits, metres. Seen in the game on the Double-T
 local BARS = 1.0        -- how far the bars are turned towards him while he drags. 0 = not at all, 1 = as far as they go
 local PALM = 0          -- moves his hand while it drags, metres. Higher (0.03) if it sinks into the road, lower (-0.03) if it floats
 
@@ -1889,24 +1893,75 @@ function SIT.leg(name, sit, l, k)
     u = V(-sin(yaw) * flat, cos(yaw) * flat, -drop)
     s_ = norm(add(V(-0.12 + 0.05 * sway + 0.3 * k.side, 0.08 * along + 0.5 * k.back + (left and -0.05 or 0.02), -1), mulv(k.down, k.quad and 0 or 0.3)))
     by_ = left and V(-0.34, k.sit.y + 0.12, k.seat - 0.2) or V(-0.05, k.sit.y + 0.4, k.seat + 0.34)
-  elseif left then -- his knee on the seat, his shin along it
-    local knee = V(-0.06, k.sit.y + sit.ahead, k.seat + sit.up)
-    u = norm(sub(knee, hip_))
-    s_ = norm(V(0.05, -1, (k.hump + 0.05 - sit.up) / shin))
-    toes, by_ = rad(68), V(-0.3, k.sit.y - 0.22, k.seat)
-    hip_ = sub(knee, mulv(u, thigh)) -- the knee stays there whatever his hips do
-  else -- the other leg out to the side and back, nearly straight
-    local way = k.quad and V(0.9, 0.05 + 0.05 * along, -0.25 + 0.04 * sway) or V(0.8, -0.26 + 0.06 * along - 0.4 * k.back, -0.46 + 0.05 * sway)
-    way = norm(way)
-    front = norm(sub(V(0.35, 0.9, 0.2), mulv(way, dot(V(0.35, 0.9, 0.2), way))))
-    u, s_ = norm(add(way, mulv(front, 0.2))), norm(sub(way, mulv(front, 0.21)))
-    by_ = V(0.42, k.sit.y + 0.05, k.seat - 0.2)
+  elseif left then -- his knee on the seat, his shin back along the tail
+    u, s_ = norm(sub(k.knee, hip_)), k.shin
+    toes, by_ = rad(sit.toes), V(-0.3, k.sit.y - 0.22, k.seat)
+    hip_ = sub(k.knee, mulv(u, thigh)) -- the knee stays there whatever his hips do
+  else
+    return nil -- his other foot stays on its peg
   end
   local knee = add(hip_, mulv(u, thigh))
   front = norm(sub(u, mulv(s_, dot(u, s_)))) -- where the front of his shin faces
   local tip_ = add(mulv(front, cos(toes)), mulv(s_, sin(toes)))
   local x_ = norm(cross(front, mulv(s_, -1)))
   return add(knee, mulv(s_, shin)), qaxes(x_, tip_, cross(x_, tip_)), sub(knee, mix(hip_, add(knee, mulv(s_, shin)), 0.5)), by_
+end
+-- How high the seat or the tail is, y ahead of the bike's middle. sit: where his hips are when he sits.
+function SIT.top(key, sit, y)
+  local t = SIT.TOP[key]
+  if not t then return sit.z - SIT.UNDER + 0.06 * clamp((sit.y - 0.1 - y) / 0.2, 0, 1) + 0.12 * clamp((y - sit.y - 0.2) / 0.15, 0, 1) end
+  local at_ = clamp((y + 0.85) / 0.1, 0, #t - 1.001)
+  local i = math.floor(at_)
+  return t[i + 1] + (t[i + 2] - t[i + 1]) * (at_ - i)
+end
+-- The knee knocker, seen from the bike: his hips up over the knee that is on the seat, as far as his other leg and his arms reach.
+-- k: key, sit: where his hips are when he sits, side: from his hips to his left and his right leg, peg: his right foot, thigh and leg: how long.
+-- Gives where his hips go (ahead, up), how far his back is off the tank, and how good that is, lower is better.
+function SIT.kneel_at(c, k, knee, tip)
+  local conf, best, all = SIT.kneel, nil, {}
+  local up_ = sqrt(math.max(0.01, k.thigh ^ 2 - (k.side[1].x - knee.x) ^ 2))
+  local function try(angle)
+    local y = knee.y + up_ * cos(angle) - k.side[1].y
+    local z = knee.z + up_ * sin(angle) - k.side[1].z
+    local want_ = clamp(conf.back - deg(tip), conf.open[1], conf.open[2])
+    local h = V(0, y, z)
+    local open = math.min(want_, deg(SIT.reach(c, h, 0, rad(conf.open[1]), rad(conf.open[2]))))
+    local leg = len(sub(k.peg, add(h, k.side[2]))) / k.leg
+    local a_ = rad(open)
+    local arm = sqrt((-c.gx - c.wide / 2) ^ 2 + (c.gy - y - c.body * cos(a_)) ^ 2 + (c.gz - z - c.body * sin(a_)) ^ 2) / c.arm
+    local cost = ((deg(angle + tip) - 90 - conf.over) / 15) ^ 2 + (math.max(0, leg - 0.93) / 0.02) ^ 2 + 0.3 * ((leg - 0.86) / 0.1) ^ 2
+      + ((want_ - open) / 12) ^ 2 + 5 * ((arm - 0.92) / 0.1) ^ 2 + (math.max(0, arm - SIT.LIMIT) / 0.02) ^ 2
+      + (math.max(0, SIT.top(k.key, k.sit, y) + 0.15 - z) / 0.03) ^ 2
+    return cost, y, z, open
+  end
+  for i = 0, 20 do
+    all[i] = try(rad(5 + 6 * i))
+    if not best or all[i] < all[best] then best = i end
+  end
+  local to = best
+  if best > 0 and best < 20 then -- the lowest point between the ones tried, so that he glides along with the bike
+    local a, b, d = all[best - 1], all[best], all[best + 1]
+    to = best + clamp(0.5 * (a - d) / math.max(1e-6, a - 2 * b + d), -0.5, 0.5)
+  end
+  local cost, y, z, open = try(rad(5 + 6 * to))
+  return y, z, open, cost
+end
+-- Where on the seat his knee goes: the spot he kneels best on in a wheelie at the usual height.
+function SIT.knee_spot(c, k)
+  local best, spot = 1e9, nil
+  for i = 0, 7 do
+    local y = k.sit.y - 0.28 + i * 0.04
+    local knee = V(-0.05, y, SIT.top(k.key, k.sit, y) + SIT.kneel.knee)
+    local _, _, _, cost = SIT.kneel_at(c, k, knee, rad(66))
+    cost = cost + 0.5 * ((y - k.sit.y + 0.14) / 0.12) ^ 2
+    if cost < best then best, spot = cost, knee end
+  end
+  local slope = -0.3 -- his shin lies on the seat and the tail, on the highest spot of them
+  for i = 2, 8 do
+    local back_ = k.shin * i / 8
+    slope = math.max(slope, (SIT.top(k.key, k.sit, spot.y - back_) + 0.05 - spot.z) / back_)
+  end
+  return spot, norm(V(-0.1, -1, slope))
 end
 -- How far back his trunk can go with his hands still on the bars. h: his hips, both from the bike.
 function SIT.reach(c, h, twist, least, most)
@@ -2099,6 +2154,7 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
   local meant = 36 * math.abs(drag.lock) -- from a clip
   local turned = BARS > 0 and clamp(seen_turn, quad and 0 or meant * 0.78, meant * 1.22) or 0 -- a quad may not turn its bars that far
   drag.turned = drag.turned + (turned - drag.turned) * math.min(1, dt * (drag.e < 1 and 6 or 0.3))
+  if first then drag.sides = nil end
   if first then drag.part = bar_part(bike); drag.told = false end
   if not drag.told and math.abs(drag.lock) >= BARS and drag.e >= 1 then
     drag.told = true
@@ -2166,8 +2222,6 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
   if sit then
     local high = SEAT_HEIGHT[vh.model_key(bike)]
     drag.seat = high and high - stand.height or clamp(stand.sit.z - 0.39, 0.68 - stand.height, 0.98 - stand.height)
-    if free == "kneel" then drag.seat = stand.sit.z - 0.275 end -- the seat itself, right under him
-    drag.hump = SIT.BACK[vh.model_key(bike)] or 0.06
     local thigh = long_(est, LEGS[1].calf, LEGS[1].calf) / 2
     if first then -- how far up on the tank he goes: so that he sits as upright as his arms let him
       local at_y, at_z = sit.ahead, sit.up
@@ -2179,18 +2233,22 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
           local cost = ((y_ - sit.ahead) / 0.08) ^ 2 + ((z_ - sit.up) / 0.04) ^ 2 + (math.max(0, 62 - open) / 12) ^ 2
           if cost < best then best, at_y, at_z = cost, y_, z_ end
         end end
-      elseif free == "kneel" then -- sitting low on his heel, over the back of the seat, his knee up against the tank
-        local hang_ = from(bike_, on(est[PELVIS], est[LEGS[1].thigh])).p.z - from(bike_, est[PELVIS]).p.z
-        local steep = math.asin(clamp((drag.hump + sit.over - sit.up) / thigh, 0.3, 0.95))
-        at_z = clamp(drag.seat + sit.up + thigh * sin(steep) - hang_ - seat.z, 0.03, 0.4)
-        at_y = sit.ahead - thigh * cos(steep)
       end
       drag.sat_y, drag.sat_z = at_y, at_z
     end
+    local spot
+    if free == "kneel" then
+      local at_ = from(bike_, est[PELVIS]).p
+      local function side_(i) return drag.sides and drag.sides[i] or sub(from(bike_, on(est[PELVIS], est[LEGS[i].thigh])).p, at_) end
+      spot = { key = vh.model_key(bike), sit = seat, side = { side_(1), side_(2) }, peg = from(bike_, LEGS[2].peg).p, thigh = len(LEGS[1].limb[2].p), shin = len(LEGS[1].limb[3].p), leg = c.leg }
+      if first then drag.knee, drag.shin = SIT.knee_spot(c, spot) end
+      local y_, z_, open_ = SIT.kneel_at(c, spot, drag.knee, tip)
+      drag.sat_y, drag.sat_z, drag.open = y_ - seat.y, z_ - seat.z, open_
+    end
     local t_ = clock * 1.4
-    local most = SIT.reach(c, V(0, seat.y + drag.sat_y, seat.z + drag.sat_z), rad(sit.twist), rad(sit.least or 12), rad(sit.open[2]))
+    local most = SIT.reach(c, V(0, seat.y + drag.sat_y, seat.z + drag.sat_z), rad(sit.twist), rad(spot and sit.open[1] or 12), rad(sit.open[2]))
     next_ = { -drag.sat_y, sit.out or 0, math.min(clamp(sit.back - deg(tip), sit.open[1], sit.open[2]) + deg(back.v) * 0.5 + 1.2 * ON_FLAT.wave(t_, 7), deg(most)),
-      s * deg(side.v) * 0.7 - 0.8 * ON_FLAT.wave(t_, 8), sit.twist + 1.5 * ON_FLAT.wave(t_, 9) }
+      s * deg(side.v) * 0.7 - 0.8 * ON_FLAT.wave(t_, 8), sit.twist + 1.5 * ON_FLAT.wave(t_, 9), drag.sat_z }
   elseif free then -- upright whatever the bike does, as far as his seat lets him, and along with the left stick
     next_ = { FREE.SLIDE, 0, clamp(FREE.BACK - deg(tip), FREE.OPEN[1], FREE.OPEN[2]) + deg(back.v) * 0.5, s * deg(side.v) * 0.7, 0 }
   else
@@ -2215,7 +2273,7 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
       is_still() and "held still" or "NOT held still"))
   end
   local f = 1 - math.exp((drag.e >= 1 and -9 or -7) * dt)
-  for i = 1, 5 do -- eased twice, so he slides into it
+  for i = 1, #next_ do -- eased twice, so he slides into it
     drag.mid[i] = drag.mid[i] + (next_[i] - drag.mid[i]) * f
     drag.fit[i] = drag.fit[i] + (drag.mid[i] - drag.fit[i]) * f
   end
@@ -2223,7 +2281,7 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
   local function rooted_b(x, y, z) return add(add(mulv(bx, s * x), mulv(by, y)), mulv(bz, z)) end
   local across, up_ = rooted_b(rx, ry, rz), rooted_b(tx, ty, tz) -- to the hand that drags, and up his back
   local hips_to = add(drag.o, rooted_b(hx, hy, hz))
-  if sit then hips_to = add(hips_to, mulv(bz, drag.sat_z + 0.1 * drag.sat_y)) end
+  if sit then hips_to = add(hips_to, mulv(bz, drag.fit[6] - 0.1 * drag.fit[1])) end
 
   -- Turn the game's chest onto that. His hips go some of the way, his back bends the rest.
   local r0 = norm(sub(s_down, s_hold))
@@ -2240,6 +2298,8 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
   if sit then -- his hips turn on the seat, and tip forward with part of his back
     local tip_ = math.atan(dot(u0, by), dot(u0, bz)) - math.atan(dot(up_, by), dot(up_, bz))
     hips_turn = qmul(qexp(mulv(bz, rad(sit.turn))), qexp(mulv(bx, tip_ * sit.share)))
+    drag.sides = {}
+    for i, l_ in ipairs(LEGS) do drag.sides[i] = from(bike_, { p = add(drag.o, qturn(hips_turn, sub(on(hips0, l_.limb[1]).p, hips0.p))), q = ONE }).p end
   end
   local function part(i)
     if sit then return qpart(qmix(hips_turn, whole, i / #spines), kk) end
@@ -2416,19 +2476,21 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
 
   if sit then
     local t_ = clock * 1.6
-    local k = { sit = seat, seat = drag.seat, hump = drag.hump, bar = mulv(add(rest_[1].p, rest_[2].p), 0.5), quad = quad, side = side.v, back = back.v,
+    local k = { sit = seat, seat = drag.seat, knee = drag.knee, shin = drag.shin, bar = mulv(add(rest_[1].p, rest_[2].p), 0.5), quad = quad, side = side.v, back = back.v,
       down = V(-dot(Z, bx), -dot(Z, by), -dot(Z, bz)), wave = function(n) return ON_FLAT.wave(t_, n) end }
     for i, l_ in ipairs(LEGS) do
       k.hip = from(bike_, on(g_hips, l_.limb[1])).p
       local ankle, turned_, knee_, by_ = SIT.leg(free, sit, l_, k)
       local go_ = smooth((e - sit.from[i]) / 0.66) * wt
+      if not ankle then ankle, turned_, knee_, by_ = from(bike_, l_.peg).p, nil, V(l_.side * 0.6, 1, 0.45), from(bike_, l_.peg).p end
       local f0 = from(bike_, l_.peg).p
       -- Over the tank, round the bars or up onto the seat, not through them: past one place on the way.
       local a_ = mix(f0, by_, go_)
       local p_ = mix(a_, mix(by_, ankle, go_), go_)
-      local there = on(bike_, { p = p_, q = qmul(turned_, l_.rest) })
+      local there = on(bike_, { p = p_, q = turned_ and qmul(turned_, l_.rest) or ONE })
+      if not turned_ then there.q = l_.peg.q end
       local under = floor + 0.14 - dot(there.p, Z) -- never down on the road
-      if under > 0 then there.p = add(there.p, mulv(Z, under * go_)) end
+      if turned_ and under > 0 then there.p = add(there.p, mulv(Z, under * go_)) end
       local t0 = on(hips0, l_.held[1]); local k0 = on(t0, l_.held[2])
       local line = norm(sub(l_.peg.p, t0.p))
       local knee = sub(k0.p, t0.p)

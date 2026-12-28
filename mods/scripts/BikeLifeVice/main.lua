@@ -1,5 +1,5 @@
--- BikeLifeVice 1.4.0-test61 by DatSavageCactus: the rider and the sound (ViceHook). The bike itself is in BikeLifeTricks.luau (VISE)
+-- BikeLifeVice 1.4.0-test62 by DatSavageCactus: the rider and the sound (ViceHook). The bike itself is in BikeLifeTricks.luau (VISE)
 -- Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 require("rider") -- first: the sound goes by what it says
 require("sound")
-vh.log("BikeLifeVice 1.4.0-test61 ready")
+vh.log("BikeLifeVice 1.4.0-test62 ready")
