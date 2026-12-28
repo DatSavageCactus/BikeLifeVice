@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1
+
+- FCR 1000: does all the tricks now, the high chair included. Fit the Bolted Rear Mudguard in the mod shop: the stock plate holder hangs far behind the bike and can reach the road in a high wheelie.
+
+Not checked in the game yet: the FCR 1000's balance and how the rider sits and stands on it. From 1.4.0, still not checked: how the rider sits in the knee knocker, how heavy the Verus feels once its front is up, the lighter trick code, and the SFB 1000's tail tidy.
+
 ## 1.4.0
 
 New tricks, all in a sitting wheelie. The F1 menu now has a trick list with the buttons of each one.

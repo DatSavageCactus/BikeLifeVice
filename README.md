@@ -4,7 +4,7 @@
 
 Pull a wheelie the normal way. There's no button to hold. Then drag a hand or two, let go of the bars, climb on the tank, stand on the seat, hop, or link it into a stoppie.
 
-This page is for version 1.4.0. If [Releases](../../releases) still shows 1.3.0 as the newest, 1.4.0 isn't out yet, so use [the 1.3.0 page](../../tree/v1.3.0) with that download.
+This page is for version 1.4.1. If [Releases](../../releases) still shows 1.4.0 as the newest, 1.4.1 isn't out yet, so use [the 1.4.0 page](../../tree/v1.4.0) with that download.
 
 ## What it does
 
@@ -60,7 +60,7 @@ The RB tricks start from sitting, so sit down first if the rider is standing. Th
 |---|---|---|---|---|
 | **Dirt:** Sanchez, Manchez, Enduro, Cliffhanger | Yes | Yes | Yes | Yes |
 | **Dirt:** Aphid | Yes | Yes | Yes | No |
-| **Sport:** Double-T, Carbon RS, Alvino V1, Lectro, SFB 1000 | Yes | Yes | Yes | Yes |
+| **Sport:** Double-T, Carbon RS, Alvino V1, Lectro, SFB 1000, FCR 1000 | Yes | Yes | Yes | Yes |
 | **Street:** Esskey | Yes | Yes | Yes | Yes |
 | **Quad:** Street Blazer | Yes | Yes | Yes | Yes |
 | **Quad:** Verus | Yes | No | Yes | Yes |
@@ -69,7 +69,7 @@ The RB tricks start from sitting, so sit down first if the rider is standing. Th
 
 The Boomazoom only does basic wheelies: stick all the way back and throttle.
 
-Standing on flat ground, the side saddle and the knee knocker work on every bike with a seat stand. The high chair is for the Double-T, Carbon RS, Alvino V1, Lectro and SFB 1000.
+Standing on flat ground, the side saddle and the knee knocker work on every bike with a seat stand. The high chair is for the Double-T, Carbon RS, Alvino V1, Lectro, SFB 1000 and FCR 1000.
 
 ## Plates
 
@@ -85,7 +85,7 @@ Take the bike to the mod shop and fit this part. Without it the bike keeps its s
 | SFB 1000 | Race Plate Position | Tail tidy |
 | FCR 1000 | Bolted Rear Mudguard | Plate on the left of the swingarm |
 
-It's done while the game draws the bike, so no game files are changed or included. The FCR 1000 only gets the plate for now, not the tricks.
+It's done while the game draws the bike, so no game files are changed or included. On the FCR 1000, fit the part for high wheelies: the stock plate holder hangs far behind the bike and can reach the road.
 
 **Planned:** the Nimbe and Ragno. There's no date for these yet.
 
@@ -104,7 +104,7 @@ VISE and ViceHook can clash. This was tested with VISE's overlay switched off: `
 
 1. Close the game and back up your saves.
 2. Install VISE and ViceHook from the links above, if you don't have them yet.
-3. Get `BikeLifeVice-v1.4.0.zip` from [Releases](../../releases).
+3. Get `BikeLifeVice-v1.4.1.zip` from [Releases](../../releases).
 4. Extract it into the folder that holds `vodka.exe`, so its `scripts` and `mods` folders merge with yours. Updating? Do [this](#updating) first, then let it replace the old files.
 5. Put `ViceHook.dll` and `ViceLua.asi` from the ViceHook zip's `bin` folder in `mods`, if they aren't there already.
 6. Start the game and get on a Sanchez. The upper right shows which key opens the menu.

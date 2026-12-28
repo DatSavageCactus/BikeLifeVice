@@ -60,6 +60,7 @@ SIT.TANK = {
   [0x303FCE14BF767611] = true, -- alvinov1
   [0x3E6C5CF47EB6609D] = true, -- lectro
   [0x074C429DDE950BC5] = true, -- sfb1000
+  [0xC7F646CD87F9A2F4] = true, -- fcr
 }
 -- How high the seat and the tail are along the bike's middle, metres from there, from the bikes' own models: every 10 cm from 85 cm
 -- behind it to 25 cm ahead. The others are in seats.lua next to this file. A bike in neither: as
@@ -70,6 +71,7 @@ SIT.TOP = {
   [0x736D06980A834213] = { 0.40, 0.42, 0.42, 0.41, 0.39, 0.31, 0.29, 0.27, 0.42, 0.46, 0.46, 0.45 }, -- carbonrs
   [0x3E6C5CF47EB6609D] = { 0.45, 0.51, 0.49, 0.46, 0.37, 0.32, 0.30, 0.29, 0.39, 0.43, 0.42, 0.41 }, -- lectro
   [0x074C429DDE950BC5] = { 0.46, 0.47, 0.47, 0.40, 0.34, 0.29, 0.28, 0.33, 0.40, 0.44, 0.44, 0.42 }, -- sfb1000
+  [0xC7F646CD87F9A2F4] = { 0.42, 0.42, 0.45, 0.45, 0.43, 0.34, 0.35, 0.40, 0.46, 0.49, 0.50, 0.50 }, -- fcr
   [0x0664E3ECEF2012C2] = { 0.20, 0.25, 0.26, 0.28, 0.27, 0.22, 0.20, 0.19, 0.21, 0.27, 0.35, 0.38 }, -- cliffhanger
 }
 do
@@ -118,6 +120,7 @@ local SEAT_HEIGHT = {
   [0x303FCE14BF767611] = 0.78, -- alvinov1
   [0x3E6C5CF47EB6609D] = 0.80, -- lectro
   [0x074C429DDE950BC5] = 0.79, -- sfb1000
+  [0xC7F646CD87F9A2F4] = 0.83, -- fcr
 }
 -- He doesn't stand up on these.
 local NO_STAND = {
@@ -133,7 +136,7 @@ local BIKES = {
   [0x736D06980A834213] = true, -- carbonrs
   [0x303FCE14BF767611] = true, -- alvinov1
   [0x3E6C5CF47EB6609D] = true, -- lectro
-  -- [0xC7F646CD87F9A2F4] = true, -- fcr, out for now
+  [0xC7F646CD87F9A2F4] = true, -- fcr
   [0x87B6C9B709DD0B2F] = true, -- esskey
   [0x64C00B97DCD65192] = true, -- aphid
   -- [0xA4E829B7E368EF47] = true, -- nimbe, off until its plate is done

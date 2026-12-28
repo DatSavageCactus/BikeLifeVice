@@ -1,4 +1,4 @@
--- BikeLifeVice 1.4.0 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
+-- BikeLifeVice 1.4.1 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
 -- Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 -- Slow wheelies you balance yourself, plus stoppies, on chosen bikes only.
 --
@@ -78,6 +78,8 @@ local STYLES: { [string]: Style } = {
     aphid = { label = "Dirt", balance = 62, max = 85, over = 95, tail = 82, lift = 80, assist = 7, stoppie = 35, no_stand = true },
     esskey = { label = "Street", balance = 55, max = 77, over = 88, tail = 75, lift = 70, assist = 6, stoppie = 35 },
     high = { label = "Sport", balance = 57, max = 81, over = 92, tail = 80, lift = 80, assist = 6, stoppie = 35, tank = true },
+    -- Its back wheel sits far back and its tail is short: with the Bolted Rear Mudguard nothing gets to the road before it goes over.
+    fcr = { label = "Sport", balance = 57, max = 81, over = 92, lift = 80, assist = 6, stoppie = 35, tank = true },
     scooter = { label = "Scooter", balance = 42, max = 60, over = 71, lift = 65, assist = 6, stoppie = 35 },
     boomazoom = { label = "Boomazoom", balance = 44, max = 52, over = 63, lift = 40, assist = 6, stoppie = 0, basic = true },
     -- Guesses, to be tuned in the game: where it balances with the rider on it, and where the rack behind the seat gets to the road.
@@ -97,7 +99,7 @@ local BIKES: { [string]: string } = {
     alvinov1 = "alvino",
     lectro = "high",
     sfb1000 = "high",
-    -- fcr = "street", -- out for now
+    fcr = "fcr",
     esskey = "esskey",
     aphid = "aphid",
     -- nimbe = "scooter", -- these two are off until their plates are done (in rider.lua and sound.lua as well)
@@ -2528,4 +2530,4 @@ vise.on_unload(function(reason: string)
     end
 end)
 
-vise.log("BikeLifeTricks: BikeLifeVice 1.4.0 ready")
+vise.log("BikeLifeTricks: BikeLifeVice 1.4.1 ready")
