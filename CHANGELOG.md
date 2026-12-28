@@ -1,20 +1,29 @@
 # Changelog
 
-## 1.4.0 (not out yet)
+## 1.4.0
 
-- One plugin: `BikeLifeVice.asi` replaces the six older ones, and the rider and sound scripts share one folder. It rides the same. Delete the old files first, the README lists them.
-- `bike_tricks.luau` is now `BikeLifeTricks.luau`.
-- FCR 1000: the plate gets a bracket.
-- Standing on flat ground: the rider stands looser and keeps moving a little to stay balanced. In a turn both arms and some weight go into it, and the bike turns much less while nobody holds the bars.
-- No-hander: hold RB and push the right stick up in a sitting wheelie. The rider takes both hands off the bars and holds both arms out. Click R3 to end it. No throttle meanwhile.
-- Click R3 to end a hand drag too. Pushing the stick again no longer does.
-- High chair: hold RB and push the right stick up twice, quickly, in a sitting wheelie. The rider sits on the tank with both legs over the bars. One push is still the no-hander, which now waits 0.4 s for a second push.
-- Side saddle: RB + right stick left. Both legs on the left side.
-- Kneeling: RB + right stick right. One knee on the seat, the other leg out.
-- Hands stay on the bars in the high chair, side saddle and kneeling, so the throttle works. A click of R3 ends them. Not on bicycles or the Aphid.
-- SFB 1000: a tail tidy too. Fit the "Race Plate Position" in the mod shop and the plate and blinkers tuck up under the tail.
-- F1 menu: a trick list with the buttons of every trick.
+New tricks, all in a sitting wheelie. The F1 menu now has a trick list with the buttons of each one.
+
+- No-hander: hold RB and push the right stick up. Both hands come off the bars, so there's no throttle meanwhile.
+- High chair: RB and the right stick up twice, quickly. The rider sits on the tank with both legs over the bars. It also starts in a stoppie and for a second after a wheelie or stoppie, and stays on when the front comes down. Double-T, Carbon RS, Alvino V1, Lectro and SFB 1000 only.
+- Side saddle: RB and the right stick left. Both legs on the left side.
+- Knee knocker: RB and the right stick right. The rider is up over the bike with one knee on the seat and the other foot on its peg.
+- The side saddle and knee knocker aren't on bicycles or the Aphid.
+
+Changes:
+
+- One plugin: `BikeLifeVice.asi` replaces the six older ones, and the rider and sound scripts share one folder. `bike_tricks.luau` is now `BikeLifeTricks.luau`. **Delete the old files first**, the README lists them.
+- Click R3 to end any RB trick. Pulling the stick a third time no longer ends the two hand drag, and RB with the right stick up takes one hand back.
+- An RB trick needs the front at least 12 degrees up. The high chair is the exception.
+- Wheelies slow down more off the gas and on the brake. Bicycles are as before.
+- Standing on flat ground: the rider stands looser, balances a little and leans into turns. The bike turns much less while nobody holds the bars. One click of R3 sits down, it was two.
+- New bike: the Dinka Verus quad. It's heavy. It needs nearly full gas to lift, tips slowly and is too heavy to hop.
+- SFB 1000: a tail tidy. Fit the Race Plate Position in the mod shop.
+- FCR 1000: the plate has a bracket now.
 - Getting on a bike shows which key opens the menu, in the upper right, instead of "Wheelie mod on".
+- Tricks ask less of the game each frame. `ViceHook.log` names the trick if the mod ever takes over 5 ms.
+
+New and not checked in the game yet: how the rider sits in the knee knocker, how heavy the Verus feels once its front is up, the lighter trick code, and the SFB 1000's tail tidy.
 
 ## 1.3.0
 

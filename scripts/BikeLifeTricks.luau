@@ -1,4 +1,4 @@
--- BikeLifeVice 1.4.0-test63 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
+-- BikeLifeVice 1.4.0 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
 -- Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 -- Slow wheelies you balance yourself, plus stoppies, on chosen bikes only.
 --
@@ -2528,4 +2528,4 @@ vise.on_unload(function(reason: string)
     end
 end)
 
-vise.log("BikeLifeTricks: BikeLifeVice 1.4.0-test63 ready")
+vise.log("BikeLifeTricks: BikeLifeVice 1.4.0 ready")

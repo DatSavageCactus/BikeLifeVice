@@ -2,7 +2,9 @@
 
 **Slow wheelies you have to balance yourself, for GTA VI on PC.** By DatSavageCactus.
 
-Pull a wheelie the normal way. There's no button to hold. Then drag a hand or two, stand on the seat, hop, or link it into a stoppie.
+Pull a wheelie the normal way. There's no button to hold. Then drag a hand or two, let go of the bars, climb on the tank, stand on the seat, hop, or link it into a stoppie.
+
+This page is for version 1.4.0. If [Releases](../../releases) still shows 1.3.0 as the newest, 1.4.0 isn't out yet, so use [the 1.3.0 page](../../tree/v1.3.0) with that download.
 
 ## What it does
 
@@ -12,14 +14,15 @@ Pull a wheelie the normal way. There's no button to hold. Then drag a hand or tw
 - **Two hand drag.** Do it again and the rider lies back with both arms down. No hands on the bars means no throttle, but the brake still works.
 - **Seat stand.** The rider stands up on the seat, hands on the bars.
 - **No-hander.** Both hands off the bars and both arms out, sitting in a wheelie. No throttle here either.
-- **High chair, side saddle and kneeling.** Three more ways to sit in a wheelie, hands on the bars, so the throttle works.
+- **High chair.** On the tank with both legs over the bars. It stays on when the front comes down.
+- **Side saddle and knee knocker.** Both legs on one side, or up with one knee on the seat. Hands stay on the bars, so the throttle works.
 - **Standing on flat ground.** Stand up while you just ride along. With no hands on the bars the bike only turns a little, and there's no throttle until you sit back down.
 - **Bunny hops** in a wheelie or stoppie, or within a second after one. Pick the wheel you land on.
 - **Stoppies you can link.** Spin up the back wheel while it's in the air and drop straight into a wheelie, or let the bike roll back freely.
 - **Clutch.** Hold brake and throttle in a wheelie and the engine revs without a burnout.
 - **Foot down.** At walking pace the rider puts the inside foot on the road.
 - **Real crashes.** Hit something hard in a trick and the rider comes off.
-- **Street Blazer.** The quad does all the tricks.
+- **Quads.** The Street Blazer, and the Verus, which is heavy and hard to lift.
 - **Plates** for seven bikes, moved or tucked away. See [Plates](#plates).
 - **Counter and score** at the top of the screen: time, distance and a combo score for linked tricks. Your bests are saved for each bike.
 - **Menu** on F1 with best stats, a trick list, settings for each bike, color themes, and Christmas and New Year's looks.
@@ -37,19 +40,19 @@ Pull a wheelie the normal way. There's no button to hold. Then drag a hand or tw
 | Left trigger + stick back | Slows down and keeps the wheelie up |
 | Left trigger + stick forward | Drops the front fast |
 | Both triggers | Clutch: the engine revs, the bike doesn't pull |
-| Hold RB, pull the right stick back | Hand drag. Again: both hands |
+| Hold RB, pull the right stick back | Hand drag. Again: both hands. Stick up takes one hand back |
 | Hold RB, push the right stick up | No-hander |
-| Hold RB, push the right stick up twice, quickly | High chair |
+| Hold RB, push the right stick up twice, quickly | High chair, on the bikes that have it |
 | Hold RB, push the right stick left | Side saddle |
-| Hold RB, push the right stick right | Kneeling |
-| Click the right stick (R3) during one of these | Hands back on the bars |
-| Click the right stick (R3) in a wheelie | Stands on the seat. Click again to sit down |
-| Click R3 three times on flat ground, a second apart at most | Stands up while riding. Two clicks sit down |
+| Hold RB, push the right stick right | Knee knocker |
+| Click the right stick (R3) during one of these | Ends it. The rider sits normally again |
+| Click R3 in a plain wheelie | Stands on the seat. Click again to sit down |
+| Click R3 three times on flat ground, a second apart at most | Stands up while riding. One click sits down |
 | B | Hop. Stick back lands on the back wheel, forward on the front wheel |
 
 **Stoppies:** brake with the stick forward, and keep it forward to hold it. The throttle spins the back wheel up in the air, ready for the wheelie.
 
-You can't drag a hand or do a no-hander while the rider is standing, so sit down first. There are no hops during a hand drag or while standing.
+The RB tricks start from sitting, so sit down first if the rider is standing. The front has to be a little way up for them, except for the high chair, which also starts in a stoppie or just after a trick. There are no hops during a hand drag or while standing.
 
 ## Bikes
 
@@ -60,12 +63,13 @@ You can't drag a hand or do a no-hander while the rider is standing, so sit down
 | **Sport:** Double-T, Carbon RS, Alvino V1, Lectro, SFB 1000 | Yes | Yes | Yes | Yes |
 | **Street:** Esskey | Yes | Yes | Yes | Yes |
 | **Quad:** Street Blazer | Yes | Yes | Yes | Yes |
+| **Quad:** Verus | Yes | No | Yes | Yes |
 | **Bicycles:** BMX, Crusher, Scorcher, Erode, Cruiser, Lombike | Yes | No | Yes | No |
 | **Boomazoom** mobility scooter | No | No | No | No |
 
 The Boomazoom only does basic wheelies: stick all the way back and throttle.
 
-Standing on flat ground works on every bike with a seat stand.
+Standing on flat ground, the side saddle and the knee knocker work on every bike with a seat stand. The high chair is for the Double-T, Carbon RS, Alvino V1, Lectro and SFB 1000.
 
 ## Plates
 
@@ -79,11 +83,11 @@ Take the bike to the mod shop and fit this part. Without it the bike keeps its s
 | Alvino V1 | Race Plate Position | Tail tidy |
 | Cliffhanger | Star Mount Plate Position | Plate lies on the rear fender |
 | SFB 1000 | Race Plate Position | Tail tidy |
-| FCR 1000 | Bolted Rear Mudguard | Plate on the left of the swingarm. New, still being checked |
+| FCR 1000 | Bolted Rear Mudguard | Plate on the left of the swingarm |
 
 It's done while the game draws the bike, so no game files are changed or included. The FCR 1000 only gets the plate for now, not the tricks.
 
-**Planned:** the SFB 1000, Nimbe and Ragno. There's no date for these yet.
+**Planned:** the Nimbe and Ragno. There's no date for these yet.
 
 ## Requirements
 
@@ -92,7 +96,7 @@ It's done while the game draws the bike, so no game files are changed or include
 - **ViceHook 0.34.0:** [download](https://github.com/0x000NULL/vicehook/releases/download/v0.34.0/ViceHook-0.34.0-windows-x64.zip) or see [the project](https://github.com/0x000NULL/vicehook). `ViceHook.dll` and `ViceLua.asi` are in the zip's `bin` folder
 - A controller
 
-This version was played on VISE 1.0.1 and ViceHook 0.34.0. Update both along with the mod.
+The mod is played on VISE 1.0.1 and ViceHook 0.34.0. Update both along with the mod.
 
 VISE and ViceHook can clash. This was tested with VISE's overlay switched off: `enable_overlay = false` under `[vise]` in `vise.ini`. ViceHook's own docs warn that running both can crash the game, so back up your setup first.
 
@@ -100,8 +104,8 @@ VISE and ViceHook can clash. This was tested with VISE's overlay switched off: `
 
 1. Close the game and back up your saves.
 2. Install VISE and ViceHook from the links above, if you don't have them yet.
-3. Get `BikeLifeVice-v1.3.0.zip` from [Releases](../../releases).
-4. Extract it into the folder that holds `vodka.exe`, so its `scripts` and `mods` folders merge with yours. Updating? Let it replace the old files.
+3. Get `BikeLifeVice-v1.4.0.zip` from [Releases](../../releases).
+4. Extract it into the folder that holds `vodka.exe`, so its `scripts` and `mods` folders merge with yours. Updating? Do [this](#updating) first, then let it replace the old files.
 5. Put `ViceHook.dll` and `ViceLua.asi` from the ViceHook zip's `bin` folder in `mods`, if they aren't there already.
 6. Start the game and get on a Sanchez. The upper right shows which key opens the menu.
 
@@ -110,13 +114,17 @@ VISE and ViceHook can clash. This was tested with VISE's overlay switched off: `
 | `scripts\BikeLifeTricks.luau` | The bike: balance, steering, hops, counter |
 | `scripts\lib\bikelifevice_*.luau`, `scripts\bikelifevice\` | The menu and its pictures |
 | `mods\BikeLifeVice.asi` | The plugin: clothes and watch, a steady rider, the plates, wheelie sound and wheel spin |
-| `mods\scripts\BikeLifeVice\` | The rider's movement, hand drags and standing, and the sound. Off when the plugin is off |
+| `mods\scripts\BikeLifeVice\` | The rider's movement, tricks and standing, and the sound. Off when the plugin is off |
 
 `BikeLifeTricks.luau` stays a file of its own because VISE runs it and ViceHook runs the rest.
 
-**Updating from 1.3.0 or older?** Delete these from `mods` first, or the plugin stays off: `BikeRiderCloth.asi`, `BikeRiderFast.asi`, `BikeRiderStill.asi`, `BikeTailTidy.asi`, `BikeWheelieSound.asi`, `BikeWheelSpin.asi`, and the folders `scripts\bike_rider`, `scripts\bike_sound` and `scripts\bike_tidy`. Delete `scripts\bike_tricks.luau` beside `vodka.exe` too, or the tricks run twice. To keep your bests and settings, rename `scripts\.data\bike_tricks.json` to `BikeLifeTricks.json`.
+### Updating
 
-To remove the mod, take those files out, along with `mods\BikeLifeVice.txt`, which it makes while you play.
+Coming from 1.3.0 or older, delete these from `mods` first, or the plugin stays off: `BikeRiderCloth.asi`, `BikeRiderFast.asi`, `BikeRiderStill.asi`, `BikeTailTidy.asi`, `BikeWheelieSound.asi`, `BikeWheelSpin.asi`, and the folders `scripts\bike_rider`, `scripts\bike_sound` and `scripts\bike_tidy`. Delete `scripts\bike_tricks.luau` beside `vodka.exe` too, or the tricks run twice. To keep your bests and settings, rename `scripts\.data\bike_tricks.json` to `BikeLifeTricks.json`.
+
+### Removing it
+
+Take out the files in the table above, along with `mods\BikeLifeVice.txt`, which it makes while you play.
 
 ## Linux
 
@@ -133,6 +141,7 @@ Press **F1** in the game for the menu. Pick a line with up and down and change i
 | Page | What's in it |
 |---|---|
 | Best stats | Your best time, distance and combo |
+| Trick list | Every trick and its buttons |
 | Bike settings | Wheelie assist, lock point, scrape point, lean strength and hop height for the bike you're on, and a reset for that bike |
 | Menu settings | Show Distance/Score Counter, themes and colors, particles, holiday animations, menu opacity |
 

@@ -1,4 +1,4 @@
-// BikeWheelSpin 1.2.0-test58 by DatSavageCactus, part of BikeLifeVice (GTA VI 1.0.2.1, ViceHook 0.28.1 or newer)
+// BikeWheelSpin by DatSavageCactus, part of BikeLifeVice (GTA VI 1.0.2.1, ViceHook 0.28.1 or newer)
 // Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 //
 // With the back wheel off the road the throttle spins it up, ready for the wheelie. No native turns a wheel, so BikeLifeTricks

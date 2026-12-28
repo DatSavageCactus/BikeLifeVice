@@ -62,7 +62,7 @@ SIT.TANK = {
   [0x074C429DDE950BC5] = true, -- sfb1000
 }
 -- How high the seat and the tail are along the bike's middle, metres from there, from the bikes' own models: every 10 cm from 85 cm
--- behind it to 25 cm ahead. The others are measured by install.sh, which writes seats.lua next to this file. Without that: as
+-- behind it to 25 cm ahead. The others are in seats.lua next to this file. A bike in neither: as
 -- far under his hips as on the Double-T.
 SIT.TOP = {
   [0xBBE573F0B7DA49A8] = { 0.40, 0.39, 0.39, 0.35, 0.32, 0.30, 0.28, 0.39, 0.43, 0.46, 0.48, 0.46 }, -- double

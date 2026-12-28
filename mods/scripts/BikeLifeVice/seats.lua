@@ -1,2 +1,10 @@
--- How high the seats are. install.sh writes this file again with what it measures from this game's own models. rider.lua reads it.
-return {}
+-- How high the seats are, measured from the bikes' own models, in metres. rider.lua reads it.
+-- Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
+return {
+  [0x10D323D555AC74DB] = { 0.442, 0.442, 0.438, 0.434, 0.430, 0.426, 0.421, 0.429, 0.453, 0.477, 0.501, 0.521 }, -- sanchez
+  [0x502184DCCEADEC47] = { 0.347, 0.428, 0.425, 0.422, 0.396, 0.364, 0.332, 0.342, 0.368, 0.472, 0.521, 0.532 }, -- manchez
+  [0xC63881012176A9D4] = { 0.339, 0.334, 0.423, 0.416, 0.408, 0.402, 0.397, 0.391, 0.395, 0.444, 0.481, 0.511 }, -- enduro
+  [0x87B6C9B709DD0B2F] = { 0.221, 0.221, 0.338, 0.325, 0.311, 0.286, 0.260, 0.267, 0.277, 0.323, 0.363, 0.399 }, -- esskey
+  [0xF72D33977C9E3BBB] = { 0.443, 0.443, 0.443, 0.441, 0.427, 0.412, 0.396, 0.382, 0.407, 0.433, 0.470, 0.501 }, -- blazer4
+  [0x4B82320CC5293143] = { 0.296, 0.273, 0.204, 0.186, 0.225, 0.227, 0.229, 0.257, 0.287, 0.331, 0.342, 0.333 }, -- verus
+}
