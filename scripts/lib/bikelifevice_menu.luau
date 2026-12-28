@@ -1,4 +1,4 @@
--- BikeLifeVice 1.4.0-test60 by DatSavageCactus: the menu
+-- BikeLifeVice 1.4.0-test61 by DatSavageCactus: the menu
 -- Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 -- What the menu looks like: the list, its colors, and the Christmas and New Year's banners. BikeLifeTricks.luau says what is in it.
 -- The pictures are in scripts/bikelifevice, and bikelifevice_art says where each piece is in them.
@@ -461,11 +461,12 @@ end
 ------------------------------------------------------------------------------
 -- A row: label and help; value() for what it says on the right; turn(way) for left and right; go: the page it opens;
 -- bar() for a slider, 0 to 1, nil for none now (rainbow: with all the hues under it); swatch() for a color.
--- press() for something that is done once: it takes a second press. about() says what it would be done to, nil if it can't be now.
-export type Row = { label: string, help: string, value: (() -> string)?, turn: ((number) -> ())?, go: string?, bar: (() -> number?)?, rainbow: boolean?, swatch: (() -> { number })?, press: (() -> ())?, about: (() -> string?)? }
+-- press() for something that is done once: it takes a second press, and says "Done" unless it returns false. about() says what it would be done to, nil if it can't be now.
+export type Row = { label: string, help: string, value: (() -> string)?, turn: ((number) -> ())?, go: string?, bar: (() -> number?)?, rainbow: boolean?, swatch: (() -> { number })?, press: (() -> any)?, about: (() -> string?)? }
 export type Page = { title: string, up: string?, rows: { Row } }
 
 local pages: { [string]: Page } = {}
+local help_heights: { [string]: number } = {} -- how tall the longest description on each page is
 local page, row = "main", 1
 local came_from: { [string]: number } = {}
 
@@ -581,6 +582,59 @@ end
 
 local since = 0.0 -- how long the selector bar has been on this row
 
+-- Another mod's page, with its row above the menu settings. tab is what that mod gave, nil if it isn't there:
+-- { label, title, help, rows = { { id, label, help, value, kind = "press", "turn", "slide" (with at, 0 to 1) or nil } } }.
+-- used(id, way) tells it what was pressed.
+local tab_rows: { any } = {}
+function Menu.tab(tab: any, used: (string, number) -> ())
+    local main = pages.main.rows
+    local at: number? = nil
+    for i, r in main do
+        if r.go == "tab" then
+            at = i
+        end
+    end
+    if tab == nil then
+        if at ~= nil then
+            table.remove(main, at)
+            if page == "tab" then
+                page, row = "main", at
+            elseif page == "main" and row > at then
+                row -= 1
+            end
+            if came_from.main ~= nil and came_from.main > at then
+                came_from.main -= 1
+            end
+            table.clear(help_heights)
+        end
+        return
+    end
+    tab_rows = tab.rows
+    local list: { Row } = {}
+    for i, t in tab.rows do
+        list[i] = {
+            label = t.label, help = t.help,
+            value = function() return tab_rows[i].value end,
+            turn = if t.kind == "turn" or t.kind == "slide" then function(way) used(t.id, way) end else nil,
+            bar = if t.kind == "slide" then function() return tab_rows[i].at end else nil,
+            press = if t.kind == "press" then function() used(t.id, 1) return false end else nil,
+            about = if t.kind == "press" then function() return t.id end else nil,
+        }
+    end
+    pages.tab = { title = tab.title, up = "main", rows = list }
+    if page == "tab" then
+        row = math.clamp(row, 1, #list)
+    end
+    if at == nil then
+        at = #main
+        table.clear(help_heights)
+        table.insert(main, #main, { label = tab.label, help = tab.help, go = "tab" })
+        if page == "main" and row >= (at :: number) then
+            row += 1
+        end
+    end
+end
+
 -- The row with press() that waits for its second press: for what, how much longer, and how much longer it says "Done".
 local ask = { about = nil :: string?, left = 0.0, done = 0.0 }
 local function press_row(r: Row)
@@ -589,7 +643,9 @@ local function press_row(r: Row)
         return
     elseif ask.left > 0 and ask.about == about then
         ask.left, ask.done = 0, 1.5
-        ;(r.press :: any)()
+        if (r.press :: any)() == false then
+            ask.done = 0
+        end
     else
         ask.about, ask.left = about, 4
     end
@@ -628,7 +684,6 @@ function Menu.repeats(): boolean
 end
 
 local today: string? = nil -- the holiday it is, looked up when the menu opens
-local help_heights: { [string]: number } = {} -- how tall the longest description on each page is
 local cost = { frames = 0, total = 0.0, most = 0.0, pieces = 0 }
 local function ms(): number
     local ok, v = pcall(function()
@@ -856,24 +911,24 @@ end
 
 -- The small box in the upper right that says which key opens the menu, in the menu's colors. a: how solid it is.
 function Menu.hint(key: string, a: number)
-    local size, tall = 24, 52
+    local size, tall = 13, 28
     local TAIL = "for the Bike Life Vice menu"
     local first, last = d.measure("Press", size, "bold"), d.measure(TAIL, size, "bold")
-    local cap = math.max(36, d.measure(key, size, "bold") + 20)
-    local w = 20 + first + 10 + cap + 10 + last + 16
+    local cap = math.max(20, d.measure(key, size, "bold") + 11)
+    local w = 11 + first + 5 + cap + 5 + last + 9
     local x, y = ui.anchor("top_right", w, tall)
     local theme = if look.festive then HOLIDAY_LOOKS[by_date() or ""] else nil
     local words = if theme then WHITE else shown[TEXT]
     d.clip(nil)
     d.set_alpha(a)
     d.rect(x, y, w, tall, with(if theme then HOLIDAY_BACK else shown[BACK], 0.85))
-    d.rect(x, y, 5, tall, if theme then theme.lines else shown[LINES])
-    local at = x + 20
-    d.text("Press", at, y + 13, { size = size, face = "bold", color = words })
-    at += first + 10
-    d.round_rect(at, y + 9, cap, tall - 18, 6, if theme then theme.select else shown[SELECTOR])
-    d.text(key, at + cap / 2, y + 13, { size = size, face = "bold", align = "center", color = words })
-    d.text(TAIL, at + cap + 10, y + 13, { size = size, face = "bold", color = words })
+    d.rect(x, y, 3, tall, if theme then theme.lines else shown[LINES])
+    local at = x + 11
+    d.text("Press", at, y + 7, { size = size, face = "bold", color = words })
+    at += first + 5
+    d.round_rect(at, y + 5, cap, tall - 10, 3, if theme then theme.select else shown[SELECTOR])
+    d.text(key, at + cap / 2, y + 7, { size = size, face = "bold", align = "center", color = words })
+    d.text(TAIL, at + cap + 5, y + 7, { size = size, face = "bold", color = words })
     d.set_alpha(1)
 end
 

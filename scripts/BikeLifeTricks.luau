@@ -1,4 +1,4 @@
--- BikeLifeVice 1.4.0-test60 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
+-- BikeLifeVice 1.4.0-test61 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
 -- Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 -- Slow wheelies you balance yourself, plus stoppies, on chosen bikes only.
 --
@@ -35,6 +35,7 @@ local LOOP_OUT = true -- false = the bike stops at its limit and never goes over
 local COMBO_TIME = 2.0 -- how long after a trick the next one still counts for the combo, seconds
 local COMBO_RESET = 1.0 -- how long back in a plain wheelie before the combo's multiplier is 1 again, seconds
 local CRAWL = 0.9 -- slowest a wheelie can go, m/s (0.9 is about 2 mph)
+local SLOW = { COAST = 1.6, FAST = 0.03, BRAKE = 8 } -- how fast a wheelie loses speed, m/s a second: off the gas, that much more for each m/s, and on the brake
 local START_SPEED = 0.8 -- how fast you must be rolling, m/s
 
 local STICK_START = 0.25 -- how far back the stick must be for a raised front to count, 0 to 1
@@ -59,20 +60,21 @@ type Style = {
     quad: boolean?, -- four wheels: the two on the road hold it level sideways, so it steers without leaning and doesn't tip over
     hop: number?, -- how high it hops unless the menu says otherwise, cm
     no_stand: boolean?, -- he doesn't stand on the seat of this one
+    tank: boolean?, -- a sport bike, with a tank to sit on: the high chair. The same bikes in rider.lua: SIT.TANK
 }
 
 local STYLES: { [string]: Style } = {
     dirt = { label = "Dirt", balance = 62, max = 85, over = 95, tail = 82, lift = 95, assist = 7, stoppie = 35 },
-    sport = { label = "Sport", balance = 38, max = 57, over = 68, lift = 70, assist = 6, stoppie = 35 },
-    alvino = { label = "Sport", balance = 45, max = 66, over = 78, lift = 75, assist = 6, stoppie = 35 }, -- its tail gets to the road at about 82
-    double = { label = "Sport", balance = 64.5, max = 86, over = 112, tail = 91, lift = 90, assist = 7, stoppie = 35, scrape = true }, -- in the game its tail scrapes with the wheel still down at about 91
+    sport = { label = "Sport", balance = 38, max = 57, over = 68, lift = 70, assist = 6, stoppie = 35, tank = true },
+    alvino = { label = "Sport", balance = 45, max = 66, over = 78, lift = 75, assist = 6, stoppie = 35, tank = true }, -- its tail gets to the road at about 82
+    double = { label = "Sport", balance = 64.5, max = 86, over = 112, tail = 91, lift = 90, assist = 7, stoppie = 35, scrape = true, tank = true }, -- in the game its tail scrapes with the wheel still down at about 91
     street = { label = "Street", balance = 30, max = 47, over = 58, lift = 50, assist = 5, stoppie = 0 },
     bmx = { label = "BMX", balance = 45, max = 66, over = 77, lift = 90, assist = 7, stoppie = 35, pedals = true },
     tall = { label = "Bicycle", balance = 50, max = 72, over = 83, lift = 90, assist = 7, stoppie = 35, pedals = true },
     -- Where the tail gets to the road: seen in test 40, when they went over backwards.
     aphid = { label = "Dirt", balance = 62, max = 85, over = 95, tail = 82, lift = 80, assist = 7, stoppie = 35, no_stand = true },
     esskey = { label = "Street", balance = 55, max = 77, over = 88, tail = 75, lift = 70, assist = 6, stoppie = 35 },
-    high = { label = "Sport", balance = 57, max = 81, over = 92, tail = 80, lift = 80, assist = 6, stoppie = 35 },
+    high = { label = "Sport", balance = 57, max = 81, over = 92, tail = 80, lift = 80, assist = 6, stoppie = 35, tank = true },
     scooter = { label = "Scooter", balance = 42, max = 60, over = 71, lift = 65, assist = 6, stoppie = 35 },
     boomazoom = { label = "Boomazoom", balance = 44, max = 52, over = 63, lift = 40, assist = 6, stoppie = 0, basic = true },
     -- Guesses, to be tuned in the game: where it balances with the rider on it, and where the rack behind the seat gets to the road.
@@ -103,7 +105,8 @@ local BIKES: { [string]: string } = {
     erode = "bmx",
     cruiser = "tall",
     lombike = "cruiser",
-    blazer4 = "quad", -- the Nagasaki Street Blazer, the only quad
+    blazer4 = "quad", -- the Nagasaki Street Blazer
+    verus = "quad", -- the Dinka Verus, the lifeguards' and the police's too
 }
 
 ------------------------------------------------------------------------------
@@ -527,10 +530,12 @@ end
 -- TRICK CONTROLS
 -- In a wheelie: hold TRICK_BUTTON and push the right stick to turn a trick on. The camera stays put
 -- while it is held. Let go and the camera is yours again while the trick carries on, until the wheelie ends or
--- a click of R3 ends the trick. From the hand drag a second push puts the other hand down too.
+-- a click of R3 ends the trick. From the hand drag a second push puts the other hand down too, and up brings it back.
 -- Back: hand drag. Up: no-hander, both hands off the bars and out to the sides, sitting down. Up twice, quickly: high
 -- chair, on the tank with his legs over the bars, without the no-hander first. Left: side saddle, both legs on that side.
 -- Right: kneeling, one knee on the seat, the other leg out. In those three his hands stay on the bars, so there is throttle.
+-- The high chair is for sport bikes. It also starts in a stoppie and for a moment after either (HOP_AFTER), and it stays on
+-- when the bike comes down, until a click of R3.
 ------------------------------------------------------------------------------
 local TRICKS: { [string]: string } = { back = "Hand drag", forward = "No-hander", chair = "High chair", left = "Side saddle", right = "Kneeling" }
 -- the game's own controls, by the hash of their names
@@ -562,7 +567,8 @@ local loose = 0.0 -- both hands off: 1 = the bike leans but hardly turns with it
 local LOOSE_TURN = 0.2 -- how much of the steering is left then
 local hands_off = 0.0 -- nobody on the throttle: how much longer, as his hands take a moment to get back to the bars
 local b_was, stick_ready = false, false
--- A push up waits this long for a second one before it is the no-hander: twice is the high chair. The same in rider.lua: SIT.TWICE.
+-- A push up waits this long for a second one before it is the no-hander: twice is the high chair,
+-- on the bikes that have one. The same in rider.lua: SIT.TWICE.
 local TWICE = 0.4
 local up_wait: number? = nil -- how long ago the first push up was
 local seen_stick, seen_game = 0.0, 0.0 -- for the log: how far the stick went, and how much of it the game saw
@@ -590,7 +596,7 @@ local function stand_button(): boolean
     return held
 end
 
-local function follow_stand(up: number, dt: number)
+local function follow_stand(up: number, weight: number, dt: number)
     local held = stand_button()
     local tapped = not held and stand_held > 0 and stand_held < 0.35
     stand_held = if held then stand_held + dt else 0.0
@@ -602,7 +608,7 @@ local function follow_stand(up: number, dt: number)
         vise.log("BikeLifeTricks: R3, " .. trick_name(trick) .. " off")
         trick, tapped = nil, false
     end
-    if tapped and stand_free and entry ~= nil and not entry.style.pedals and not entry.style.no_stand and (standing or (up > 14 and up < 104)) then
+    if tapped and stand_free and entry ~= nil and not entry.style.pedals and not entry.style.no_stand and (standing or (up > 14 and up < 104 and weight > 0.5)) then
         standing = not standing
         if standing then
             trick = nil
@@ -613,7 +619,7 @@ local function follow_stand(up: number, dt: number)
     end
 end
 
--- Standing up while just riding along on two wheels: three quick clicks of R3, and two to sit down. bike_rider
+-- Standing up while just riding along on two wheels: three quick clicks of R3, and one to sit down. bike_rider
 -- (ViceHook) stands him up and goes by the same clicks and numbers. With no hands on the bars there is no throttle.
 -- R3 also looks behind, and the game keeps that: hence three, so that looking back doesn't stand him up.
 local upright = {
@@ -623,14 +629,19 @@ local upright = {
     held = 0.0, -- how long it lasted
     rest = 0.0, -- just sat down: how much longer a tap too many doesn't count
     riding = 0.0, -- how long he has been on this bike
+    click = false, -- a press that began while he stood: if it's a short one, he sits down as it ends
     was = true, -- was it down a frame ago. True after getting on, so a press from before that doesn't count
     no_gas = 0.0, -- how much longer there is nobody on the throttle: his hands take a moment to get back to the bars
     tipped = 0.0, flying = 0.0, -- how long it has been up on one wheel, and in the air
     SHORT = 0.35, GAP = 1.0, -- a tap is shorter than this, and the next begins within this of it
-    STAND = 3, SIT = 2, -- this many taps
+    STAND = 3, -- this many taps to stand up. One sits him down again
+    EXTRA = 0.5, -- one tap too many as he gets up doesn't sit him down again: for this long
+    CHAIR = 1.2, -- after the high chair he takes this long to get back down: no taps count until then
     SETTLE = 3.0, -- not in the first seconds on a bike: bike_rider has to see him sit on it first
     calm = 0.0, CALM = 0.5, CALM_TIP = math.rad(6), -- not this soon after being up on one wheel this far
     LEVEL = math.rad(10), TIPPED = math.rad(14), BACK = 1.0,
+    near = 0.0, weight = 0.0, -- how much longer the high chair can start, and 0 to 1 as it comes up on one wheel
+    FRONT = 12, -- the front has to be up this much for a trick to start, degrees, but for the high chair. SIT.FRONT in rider.lua
     turn = 0.0, turning = false, log_at = 0.0, -- the steering he gives it, left is positive, and whether that is the mod's now
     TURN = 0.22, TURN_FAST = 0.14, -- how much of the steering is left, up to 8 m/s and from 25 m/s on. 1 = all of it
     TURN_IN = 0.5, -- how quickly that builds up and goes, a second: weight moves slower than a pair of bars
@@ -669,7 +680,7 @@ local function stand_or_sit(style: Style, ped: any, tip: number, in_air: boolean
     end
 
     upright.rest = math.max(0, upright.rest - dt)
-    if upright.taps > 0 then
+    if not upright.on and upright.taps > 0 then
         upright.since += dt
         if b and not hit then
             upright.held += dt
@@ -678,19 +689,35 @@ local function stand_or_sit(style: Style, ped: any, tip: number, in_air: boolean
             upright.taps = 0 -- held, or too long ago
         end
     end
-    if not upright.on and upright.calm < upright.CALM then
+    if trick == "chair" then -- that click ends the high chair
+        upright.taps, upright.rest = 0, upright.CHAIR
+    end
+    if upright.on then
+        if hit then
+            upright.click, upright.held = upright.rest <= 0, 0.0
+        elseif b then
+            upright.held += dt
+        elseif upright.click then
+            upright.click = false
+            if upright.held < upright.SHORT then -- held, it looks behind
+                upright.on, upright.taps, upright.rest = false, 0, upright.GAP
+                popup("Sitting down", 1.5)
+                vise.log("BikeLifeTricks: sitting down while riding")
+            end
+        end
+    elseif upright.calm < upright.CALM then
         upright.taps = 0
     elseif hit and not style.pedals and not style.basic and not style.no_stand and upright.riding > upright.SETTLE and upright.rest <= 0 then
         upright.taps, upright.since, upright.held = upright.taps + 1, 0.0, 0.0
-        if upright.taps < (if upright.on then upright.SIT else upright.STAND) then
+        if upright.taps < upright.STAND then
             -- more to come
-        elseif not upright.on and not (math.abs(tip) < upright.LEVEL and all_wheels and not in_air) then
+        elseif not (math.abs(tip) < upright.LEVEL and all_wheels and not in_air) then
             upright.taps = upright.STAND - 1 -- over a bump: the next one will do
         else
-            upright.on, upright.taps = not upright.on, 0
-            upright.rest = if upright.on then 0.0 else upright.GAP
-            popup(if upright.on then "Standing" else "Sitting down", 1.5)
-            vise.log("BikeLifeTricks: " .. (if upright.on then "standing up" else "sitting down") .. " while riding")
+            upright.on, upright.taps, upright.click = true, 0, false
+            upright.rest = upright.EXTRA
+            popup("Standing", 1.5)
+            vise.log("BikeLifeTricks: standing up while riding")
         end
     end
     upright.no_gas = if upright.on then upright.BACK else math.max(0, upright.no_gas - dt)
@@ -737,18 +764,42 @@ local function trick_controls(dt: number)
     if far < 0.35 then
         stick_ready = true
     end
-    if wheelie or b_was then
+    -- How long it has been up on one wheel, and how long ago that was, as rider.lua counts it: weight and drag.near there.
+    local tilt = math.abs(math.deg(pitch_now))
+    local lifted = (wheelie or mode == "stoppie") and tilt > (if upright.weight > 0 then 6 else 10)
+    upright.weight = clamp(upright.weight + (if lifted or trick == "chair" then 3 else -4) * dt, 0, 1)
+    upright.near = if lifted then HOP_AFTER else math.max(0, upright.near - dt)
+    -- Where a trick can start. The high chair can in a stoppie too, and for a moment after either one.
+    local tank = entry ~= nil and entry.style.tank == true
+    local starts = wheelie or (tank and trick ~= "chair" and mode ~= "loop" and upright.near > 0 and upright.no_gas <= 0)
+    if starts or b_was then
         switch_off(GAME_USE) -- also until it is let go, so the game doesn't get it as the wheelie ends
     end
     if not wheelie then
-        trick, up_wait = nil, nil
-        drag_down, drag_low, standing, stand_held = false, 0.0, false, 0.0
+        if trick ~= "chair" or mode == "loop" or entry == nil then
+            trick = nil -- only the high chair goes on
+        end
+        drag_down, drag_low, standing = false, 0.0, false
+        if trick == nil and not starts then
+            up_wait, stand_held = nil, 0.0
+            b_was = b and b_was
+            return
+        end
+    end
+    local up = math.deg(pitch_now)
+    follow_stand(up, upright.weight, dt)
+    if not wheelie and trick ~= nil then
+        local ok_r, falling = call("PED::IS_PED_RAGDOLL", "h->b", ViseHelpers.player_ped())
+        if ok_r and falling == true then
+            trick = nil
+        end
+        up_wait = nil
         b_was = b and b_was
         return
     end
-    local up = math.deg(pitch_now)
-    follow_stand(up, dt)
-    if trick ~= nil then
+    if trick == "chair" then
+        drag_down, drag_low = true, 0.0 -- that one doesn't mind the front coming down
+    elseif trick ~= nil then
         drag_down = drag_down or up > (if trick == "back" then DRAG_FROM else FREE_FROM)
         drag_low = if drag_down and up < (if trick == "back" then DRAG_TO else FREE_TO) then drag_low + dt else 0.0
         if drag_low > 0.3 then
@@ -758,12 +809,13 @@ local function trick_controls(dt: number)
         drag_down, drag_low = false, 0.0
     end
     local seated = entry ~= nil and not entry.style.pedals and not entry.style.no_stand -- the ones where he leaves his seat: not on every bike
+    local high = wheelie and up > upright.FRONT
     local function start(way: string)
         if trick == "back" and way == "back" and not both_hands then
             both_hands = true
             popup(trick_name(way) .. " on", 1.5)
-        elseif trick == way then
-            -- already doing it
+        elseif trick == way or (not high and way ~= "chair") then
+            -- already doing it, or it needs a wheelie
         elseif standing or upright.on then
             popup(if way == "back" then "Sit down to drag a hand" elseif way == "forward" then "Sit down for a no-hander" else "Sit down for that trick", 1.5)
         elseif way ~= "back" and way ~= "forward" and not seated then
@@ -790,10 +842,14 @@ local function trick_controls(dt: number)
             end
         end
         seen_stick = math.max(seen_stick, far)
-        if far > 0.65 and stick_ready and upright.no_gas <= 0 then -- not while he is still getting back down
+        if far > 0.65 and stick_ready and upright.no_gas <= 0 and (high or (tank and trick ~= "chair" and upright.near > 0)) then -- not while he is still getting back down
             stick_ready = false -- one push, one trick
             local way = if math.abs(y) >= math.abs(x) then (if y < 0 then "back" else "forward") else (if x < 0 then "left" else "right")
-            if way == "forward" and seated and not standing then
+            if way == "forward" and trick == "back" and both_hands then
+                up_wait, both_hands = nil, false -- the other hand goes back to the bars, and with it the throttle
+                popup(trick_name("back") .. " on", 1.5)
+                vise.log("BikeLifeTricks: stick forward, back to one hand")
+            elseif way == "forward" and tank and not standing then
                 if up_wait ~= nil then
                     up_wait = nil
                     start("chair")
@@ -1174,8 +1230,10 @@ local function forget_bike()
     upright_over("off the bike")
     upright.was, upright.no_gas, upright.riding, upright.rest = true, 0.0, 0.0, 0.0
     upright.turn, upright.turning = 0.0, false
+    upright.near, upright.weight = 0.0, 0.0
     stand_free = true
     clear_combo()
+    trick = nil
     bike, entry, prev = nil, nil, nil
 end
 
@@ -1795,7 +1853,9 @@ local function ride(raw_dt: number)
             if along >= forward and prespin.along == nil then -- still coming out of a backwards roll it has its own pull, below
                 hold_speed += gas * push * (if style.pedals then 1 else 1 + MORE_PULL * gas) * dt
             end
-            hold_speed -= (brake * 4.5 + (0.4 + (if dragging then 3 else 0)) * idle) * dt
+            -- Off the gas the engine holds it back, more at speed. A bicycle has none and rolls on.
+            local coast = if style.pedals then 0.4 else SLOW.COAST + SLOW.FAST * hold_speed
+            hold_speed -= (brake * (if style.pedals then 4.5 else SLOW.BRAKE) + (coast + (if dragging then 3 else 0)) * idle) * dt
             if along > 0.3 and prespin.along == nil then
                 hold_speed = math.min(hold_speed, along + 4) -- held back by grass or a wall, it doesn't save the speed up
             end
@@ -2062,14 +2122,14 @@ local TRICK_LIST = {
     { "Stoppie", "Stick forward + LT", "Left stick forward and a light brake while rolling. Not on the Boomazoom." },
     { "Bunny hop", HOP_BUTTON, "In a wheelie or stoppie, or just after one. Lean to pick the wheel it lands on. Not on bicycles or the Boomazoom." },
     { "Hand drag", TRICK_BUTTON .. " + right stick down", "In a wheelie: one hand down to the road. The same again puts the other one down too. Click the right stick to end it." },
-    { "Two hand drag", "Hand drag, then again", TRICK_BUTTON .. " + right stick down a second time. No gas with no hands on the bars. Click the right stick to end it." },
+    { "Two hand drag", "Hand drag, then again", TRICK_BUTTON .. " + right stick down a second time. No gas with no hands on the bars. Right stick up: back to one hand. Click it to end it." },
     { "No-hander", TRICK_BUTTON .. " + right stick up", "In a sitting wheelie: both hands off the bars. No gas meanwhile. Click the right stick to end it." },
-    { "High chair", TRICK_BUTTON .. " + right stick up x2", "Two quick pushes in a sitting wheelie: up on the tank, legs over the bars. Not on bicycles or the Aphid." },
+    { "High chair", TRICK_BUTTON .. " + right stick up x2", "Sport bikes only. Two quick pushes in a wheelie or stoppie, or just after one: up on the tank. Stays on when you come down. Click the right stick to end it." },
     { "Side saddle", TRICK_BUTTON .. " + right stick left", "In a sitting wheelie: both legs over to the left side. Not on bicycles or the Aphid." },
     { "Kneeling", TRICK_BUTTON .. " + right stick right", "In a sitting wheelie: one knee on the seat, the other leg out. Not on bicycles or the Aphid." },
-    { "End a trick", "Click right stick", "In any of the tricks with " .. TRICK_BUTTON .. ": back to a normal sitting wheelie." },
+    { "End a trick", "Click right stick", "In any of the tricks with " .. TRICK_BUTTON .. ": he sits back down normally." },
     { "Seat stand", "Click right stick", "One click in a plain wheelie to stand on the seat, one more to sit down. Not on bicycles or the Aphid." },
-    { "Stand while riding", "Click right stick x3", "Three quick clicks with both wheels down, two to sit down. No gas meanwhile. Not on bicycles or the Aphid." },
+    { "Stand while riding", "Click right stick x3", "Three quick clicks with both wheels down, one to sit down. No gas meanwhile. Not on bicycles or the Aphid." },
 }
 
 -- One line of the menu for a setting each bike has its own of.
@@ -2225,6 +2285,29 @@ local function menu_buttons(dt: number)
     end
 end
 
+-- The GoPro mod's page in the menu. It is a mod of its own: when it isn't there, neither is its row.
+-- It is asked again five times a second while the menu is open, and after a press.
+local tab_wait = 0.0
+local function tab_used(id: string, way: number)
+    pcall(vise.exports.call, "gopro.press", id, way)
+    tab_wait = 0
+end
+local function follow_tab(dt: number)
+    tab_wait -= dt
+    if tab_wait > 0 then
+        return
+    end
+    tab_wait = 0.2
+    local tab: any = nil
+    if (vise :: any).exports ~= nil and vise.exports.has("gopro.tab") then
+        local ok, t = pcall(vise.exports.call, "gopro.tab")
+        if ok and type(t) == "table" and type(t.rows) == "table" and #t.rows > 0 then
+            tab = t
+        end
+    end
+    menu.tab(tab, tab_used)
+end
+
 local function menu_keys(dt: number)
     local ok, hit = pcall(vise.input.just_pressed, MENU_KEY)
     if ok and hit == true and menu ~= nil then
@@ -2240,6 +2323,8 @@ local function menu_keys(dt: number)
             for name in keys do
                 keys[name] = -math.huge -- was down already: does nothing until it is let go
             end
+            tab_wait = 0
+            follow_tab(0)
             menu.opened()
         else
             menu.closed()
@@ -2257,6 +2342,7 @@ local function menu_keys(dt: number)
     if not menu_open then
         return
     end
+    follow_tab(dt)
     switch_off(DPAD)
     local up = (if key("DOWN", dt, true) then 1 else 0) - (if key("UP", dt, true) then 1 else 0)
     local held = menu.repeats()
@@ -2306,7 +2392,7 @@ local function count_tricks(dt: number)
     if mode == "wheelie" and pitch_now > math.rad(12) then
         now = if trick ~= nil and drag_down then trick_name(trick) elseif standing then "Seat stand" else "Wheelie"
     elseif mode == "stoppie" then
-        now = "Stoppie"
+        now = if trick == "chair" then "High chair" else "Stoppie"
     end
     local function add(name: string, points: number, time: number)
         local before = combo.time[name] or 0
@@ -2415,4 +2501,4 @@ vise.on_unload(function(reason: string)
     end
 end)
 
-vise.log("BikeLifeTricks: BikeLifeVice 1.4.0-test60 ready")
+vise.log("BikeLifeTricks: BikeLifeVice 1.4.0-test61 ready")

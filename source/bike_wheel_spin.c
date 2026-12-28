@@ -45,7 +45,7 @@ static uint8_t *back_wheel(uint8_t **second) { // on the script thread; null whe
     w[n++] = x;
   }
   uint64_t key = 0; if (n == 4) { n_init(0x6def2c9a2589560cull); n_push(e[0]); n_push(e[1]); key = n_call()[0]; } // GET_ENTITY_MODEL
-  if (key == 0xf72d33977c9e3bbbull) { // blazer4, the Street Blazer, and nothing else with four wheels. Both back wheels: the two driven ones, or the last two if all or none are driven
+  if (key == 0xf72d33977c9e3bbbull || key == 0x4b82320cc5293143ull) { // blazer4, the Street Blazer, and verus, and nothing else with four wheels. Both back wheels: the two driven ones, or the last two if all or none are driven
     int d[4], many = 0; for (int i = 0; i < 4; i++) if (w[i][FLAGS] & 0x10) d[many++] = i;
     if (many != 2) { d[0] = 2; d[1] = 3; }
     if (seen++ < 3) for (int i = 0; i < 4; i++) { char l[140]; snprintf(l, sizeof l, "BikeWheelSpin: quad wheel %d: radius %.2f drive %.2f driven %d turning %.1f%s", i + 1, F(w[i], RADIUS), F(w[i], DRIVE), !!(w[i][FLAGS] & 0x10), F(w[i], TURNS), i == d[0] || i == d[1] ? ", a back one" : ""); say(l); }

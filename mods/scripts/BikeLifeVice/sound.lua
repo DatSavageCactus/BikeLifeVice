@@ -5,13 +5,13 @@ local part = require("part")("sound")
 local BIKES = {}
 for _, n in ipairs({ "sanchez", "manchez", "enduro", "cliffhanger", "double", "carbonrs", "alvinov1", "lectro", "esskey", "aphid",
   -- off until their plates are done: "nimbe", "ragno". Out for now: "fcr"
-  "sfb1000", "mobilityscooter", "bmx", "crusher", "scorcher", "erode", "cruiser", "lombike", "blazer4" }) do BIKES[n] = true end
+  "sfb1000", "mobilityscooter", "bmx", "crusher", "scorcher", "erode", "cruiser", "lombike", "blazer4", "verus" }) do BIKES[n] = true end
 local PEDALS = {} -- no engine to play with
 for _, n in ipairs({ "mobilityscooter", "bmx", "crusher", "scorcher", "erode", "cruiser", "lombike" }) do PEDALS[n] = true end
 -- In case ViceHook doesn't know these by name
-local NEW = { [0x303FCE14BF767611] = "alvinov1", [0xA4E829B7E368EF47] = "nimbe", [0x5CC62112F58B4E42] = "ragno", [0x074C429DDE950BC5] = "sfb1000", [0x3CBD42C50F146E14] = "mobilityscooter", [0xF72D33977C9E3BBB] = "blazer4" }
+local NEW = { [0x303FCE14BF767611] = "alvinov1", [0xA4E829B7E368EF47] = "nimbe", [0x5CC62112F58B4E42] = "ragno", [0x074C429DDE950BC5] = "sfb1000", [0x4B82320CC5293143] = "verus", [0x3CBD42C50F146E14] = "mobilityscooter", [0xF72D33977C9E3BBB] = "blazer4" }
 -- Four wheels: over bumps and on a slope one of them is often off the ground, so a trick has to be tipped further to count as one
-local QUADS = { blazer4 = true }
+local QUADS = { blazer4 = true, verus = true }
 local quad = false
 local on, left, bike, ours, engine = false, 0, nil, false, false
 local STICK = 0.25 -- a trick starts with the stick, as in BikeLifeTricks. A jump or a bump in normal riding is left alone

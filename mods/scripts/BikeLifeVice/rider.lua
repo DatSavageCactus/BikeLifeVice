@@ -24,10 +24,24 @@ local FREE = {
   OPEN = { 50, 92 },     -- his back off the tank, least and most, degrees
   SLIDE = 0.04,          -- how far he slides back on the seat, metres
 }
+-- His head in the no-hander and in the three below: his whole neck turns it, not just the top of it, and he looks where the
+-- camera looks, as far as a neck goes. Degrees.
+FREE.LOOK = {
+  DOWN = 28, UP = 45,    -- how far his chin goes down and up from his back
+  SIDE = 70,             -- how far he looks round. With the camera further round than AWAY he starts to look ahead again
+  AWAY = 105, BACK = 150,
+  LOW = -14, HIGH = 22,  -- how far he looks down and up with the camera
+  REST = -12,            -- the camera looks down this much when it just follows the bike: he looks straight ahead then
+  SPEED = 6,             -- how quickly his head follows
+}
 -- Three more ways to sit in a wheelie, hands on the bars: hold RB and push the right stick up twice, left or right. R3: back.
--- Metres and degrees, seen from the bike. They begin and end at the same angles as the no-hander.
+-- Metres and degrees, seen from the bike. They begin and end at the same angles as the no-hander, but for the high chair: that
+-- also starts in a stoppie and for a moment after either one, and goes on when the bike comes down, until R3.
 local SIT = {
   TWICE = 0.4,           -- a second push up within this of the first: high chair, not the no-hander. The same in BikeLifeTricks.luau
+  AFTER = 1.0,           -- how long after a wheelie or stoppie the high chair can still start, seconds. HOP_AFTER in BikeLifeTricks.luau
+  FRONT = 12,            -- the front has to be up this much for any other trick to start. upright.FRONT in BikeLifeTricks.luau
+  REST = 1.2,            -- after it no clicks of R3 count for this long. upright.CHAIR in BikeLifeTricks.luau
   UP = 0.95, DOWN = 1.2, -- how fast he gets there and back, times a second
   SWING = 1,             -- how much his loose legs swing. 0 = not at all, 2 = twice as much
   LIMIT = 0.965,         -- how straight his arms may get. 1 = fully
@@ -35,17 +49,34 @@ local SIT = {
     from = { 0.08, 0.3 }, over = 0.13, wide = 24, toes = 35 }, -- on the tank, his legs over the bars. over: that far over the grips
   side = { name = "side saddle", ahead = 0.05, up = 0.01, out = 0.05, back = 97, open = { 30, 88 }, turn = 66, twist = 20, share = 0.4,
     from = { 0, 0.16 }, toes = 28 }, -- both legs on the left. turn: his hips, twist: his shoulders
-  kneel = { name = "kneeling", ahead = -0.02, up = 0.12, back = 95, open = { 28, 80 }, turn = -8, twist = 0, share = 0.75,
-    from = { 0.05, 0.12 }, toes = 40 }, -- his left knee on the seat, his right leg out
+  kneel = { name = "kneeling", ahead = 0.12, up = 0.065, over = 0.25, out = 0.03, back = 95, open = { 28, 80 }, least = 4, turn = -8, twist = 0, share = 0.75,
+    from = { 0.05, 0.12 }, toes = 40 }, -- his left knee on the seat, his right leg out. ahead and up: his knee, over: his hips over the back of the seat
+}
+-- The high chair is for sport bikes: the ones with "tank" in BikeLifeTricks.luau.
+SIT.TANK = {
+  [0xBBE573F0B7DA49A8] = true, -- double
+  [0x736D06980A834213] = true, -- carbonrs
+  [0x303FCE14BF767611] = true, -- alvinov1
+  [0x3E6C5CF47EB6609D] = true, -- lectro
+  [0x074C429DDE950BC5] = true, -- sfb1000
+}
+-- How much higher the back of the seat is than where he sits, metres, from the bikes' own models. Others: 0.06.
+SIT.BACK = {
+  [0xBBE573F0B7DA49A8] = 0.09, -- double
+  [0x303FCE14BF767611] = 0.21, -- alvinov1
+  [0x736D06980A834213] = 0.13, -- carbonrs
+  [0x3E6C5CF47EB6609D] = 0.19, -- lectro
+  [0x074C429DDE950BC5] = 0.18, -- sfb1000
 }
 local BARS = 1.0        -- how far the bars are turned towards him while he drags. 0 = not at all, 1 = as far as they go
 local PALM = 0          -- moves his hand while it drags, metres. Higher (0.03) if it sinks into the road, lower (-0.03) if it floats
 
--- Standing on the seat while just riding along on two wheels: three quick clicks of R3, and two to sit down. BikeLifeTricks.luau
+-- Standing on the seat while just riding along on two wheels: three quick clicks of R3, and one to sit down. BikeLifeTricks.luau
 -- (no throttle then) goes by the same clicks and numbers. The two can't talk to each other, so keep them the same.
 local ON_FLAT = {
   SHORT = 0.35, GAP = 1.0,           -- a tap is shorter than this, and the next begins within this of it, seconds
-  STAND = 3, SIT = 2,                -- this many taps
+  STAND = 3,                         -- this many taps to stand up
+  EXTRA = 0.5,                       -- one tap too many as he gets up doesn't sit him down again: for this long
   SETTLE = 3.0,                      -- not in the first seconds on a bike: he has to be seen sitting on it first
   LEVEL = 10,                        -- only with the front less than this up or down, degrees
   CALM = 0.5, CALM_TIP = 6,          -- and not this soon after being up on one wheel this far, seconds and degrees
@@ -103,6 +134,7 @@ local BIKES = {
 -- bike's middle: how far out they reach, ahead, up, and how big they are. Only used until they are seen in the game.
 local QUADS = {
   [0xF72D33977C9E3BBB] = { out = 0.56, y = -0.6, z = -0.2, r = 0.26 }, -- blazer4
+  [0x4B82320CC5293143] = { out = 0.56, y = -0.6, z = -0.2, r = 0.26 }, -- verus
 }
 for key in pairs(QUADS) do BIKES[key] = true end
 
@@ -257,7 +289,7 @@ local turns, shifts = {}, {} -- what was set on him the last few frames, newest 
 
 -- Dragging a hand. on: switched on; e: 0 hands on the bars, 1 hanging off with a hand on the road.
 -- lock: how far the bars are turned, -1 to 1. up: it is the no-hander that is switched on; free: the one he is doing. two: both hands down; two_e: 0 one hand, 1 the other one down too
-local drag = { on = false, e = 0, side = -1, low = 0, was_down = false, ready = false, fix = 0, slope = 0,
+local drag = { near = 0, on = false, e = 0, side = -1, low = 0, was_down = false, ready = false, fix = 0, slope = 0,
   lines = 0, log_at = 0, lock = 0, two = false, two_e = 0, fix2 = 0, up = false, free = false }
 
 -- A body follows with a bit of lag and overshoot, not like a machine.
@@ -813,7 +845,7 @@ function QUADS.high(q, t) return -q.y * sin(t) - q.z * cos(t) + q.r end
 -- How high the bike's middle is over the road. The rear wheel is on it, so there is a
 -- good guess to check the game's own answer against.
 local function road_below(bike, tip)
-  local guess = 0.68 * sin(tip) + 0.21 * cos(tip) + 0.33
+  local guess = 0.68 * math.abs(sin(tip)) + 0.21 * cos(tip) + 0.33
   local q = QUADS[vh.model_key(bike)]
   if q then guess = QUADS.high(q, tip) end
   local h = vh.native("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND", bike, false)
@@ -945,6 +977,22 @@ local function feet(ped, bike, hips, out, tip, lean, stick, level, dt)
       leg.sent, leg.pose = nil, nil
     end
   end
+end
+
+-- Where he looks with the camera, how far round and how far up, radians. ahead: which way the bike goes.
+function FREE.look(ahead, dt)
+  local L, yaw, pitch = FREE.LOOK, 0, 0
+  local ok, c = pcall(vh.native, "CAM::GET_GAMEPLAY_CAM_ROT", 2)
+  if ok and type(c) == "table" and type(c.x) == "number" and type(c.z) == "number" then
+    local off = c.z - math.atan(-ahead.x, ahead.y)
+    off = deg(math.atan(sin(off), cos(off)))
+    local far = math.min(math.abs(off), L.SIDE) * clamp((L.BACK - math.abs(off)) / (L.BACK - L.AWAY), 0, 1)
+    yaw = rad(off < 0 and -far or far)
+    pitch = rad(clamp(deg(c.x) - L.REST, L.LOW, L.HIGH))
+  end
+  local k = 1 - math.exp(-L.SPEED * dt)
+  L.yaw, L.pitch = (L.yaw or 0) + (yaw - (L.yaw or 0)) * k, (L.pitch or 0) + (pitch - (L.pitch or 0)) * k
+  return L.yaw, L.pitch
 end
 
 ---------------------------------------------------------------- standing on the seat
@@ -1599,10 +1647,12 @@ local function drag_buttons(pad, tip, up, dt)
   -- One push, one trick. The stick counts even if it was on its way before the button was down.
   local x, y = pad.rx or 0, pad.ry or 0
   local far = sqrt(x * x + y * y)
-  if far < 0.35 then drag.ready = true end
-  local push = up and pad.rb and far > 0.65 and drag.ready
+  local after = drag.near > 0 and drag.tank -- the high chair can start
+  local high = up and tip > rad(SIT.FRONT)
+  local push = (high or after and drag.up ~= "chair") and pad.rb and far > 0.65 and drag.ready
   if push then drag.ready = false end
-  if not DRAG or not up or stand.on then
+  if not up and drag.up ~= "chair" then drag.on, drag.two, drag.was_down, drag.low, drag.up = false, false, false, 0, false end
+  if not DRAG or stand.on or not (up or after or drag.on) then
     drag.on, drag.two, drag.was_down, drag.low, drag.up, drag.wait = false, false, false, 0, false, nil
     return
   end
@@ -1610,6 +1660,7 @@ local function drag_buttons(pad, tip, up, dt)
   if drag.out then drag.on, drag.two, drag.was_down, drag.low, drag.up = false, false, false, 0, false end -- a click of R3
   -- way: false the hand drag, or the name of the one it is
   local function start(way)
+    if not high and way ~= "chair" then return end
     if way == false and drag.on and not drag.up then
       drag.two = true
     elseif not (drag.on and drag.up == way) and (not SIT[way] or drag.seats) then
@@ -1619,7 +1670,10 @@ local function drag_buttons(pad, tip, up, dt)
   end
   if push then
     local upright_ = math.abs(y) >= math.abs(x)
-    if upright_ and y > 0 and drag.seats then -- once or twice? That shows in a moment
+    if upright_ and y > 0 and drag.on and not drag.up and drag.two then -- from two hands down to one
+      drag.two, drag.wait = false, nil
+      vh.log("rider: two hand drag, back to one hand")
+    elseif upright_ and y > 0 and drag.tank then -- once or twice? That shows in a moment
       if drag.wait then drag.wait = nil; start("chair") else drag.wait = 0 end
     else
       drag.wait = nil
@@ -1627,6 +1681,7 @@ local function drag_buttons(pad, tip, up, dt)
     end
   end
   if drag.wait and drag.wait >= SIT.TWICE then drag.wait = nil; start("free") end
+  if drag.on and drag.up == "chair" then drag.was_down, drag.low = true, 0; return end -- the front coming down doesn't end that one
   if tip > rad(drag.up and FREE.FROM or DRAG_FROM) then drag.was_down = drag.on end
   drag.low = drag.on and drag.was_down and tip < rad(drag.up and FREE.TO or DRAG_TO) and drag.low + dt or 0
   if drag.low > 0.3 then drag.on, drag.two, drag.was_down, drag.low, drag.up = false, false, false, 0, false end
@@ -1636,7 +1691,7 @@ end
 -- is off the road then. Seen in the game: + brings the left grip back, - the right one. They stay like that with both hands down.
 local function turn_bars(bike, dt)
   local goal = drag.e > 0.12 and drag.want and not drag.free and BARS * drag.side or 0
-  local straight = (stand.e > 0 or drag.e > 0 and SIT[drag.free]) and weight >= 1 -- his hands stay on them
+  local straight = (stand.e > 0 or drag.e > 0 and SIT[drag.free]) and weight >= 1 and drag.lifted -- his hands stay on them
   if drag.lock == 0 and goal == 0 and not straight then return end
   local step = (goal == 0 and 5 or 2.2) * dt
   drag.lock = drag.lock + clamp(goal - drag.lock, -step, step)
@@ -1835,13 +1890,13 @@ function SIT.leg(name, sit, l, k)
     s_ = norm(add(V(-0.12 + 0.05 * sway + 0.3 * k.side, 0.08 * along + 0.5 * k.back + (left and -0.05 or 0.02), -1), mulv(k.down, k.quad and 0 or 0.3)))
     by_ = left and V(-0.34, k.sit.y + 0.12, k.seat - 0.2) or V(-0.05, k.sit.y + 0.4, k.seat + 0.34)
   elseif left then -- his knee on the seat, his shin along it
-    local knee = V(-0.05, k.sit.y + 0.1, k.seat + 0.07)
+    local knee = V(-0.06, k.sit.y + sit.ahead, k.seat + sit.up)
     u = norm(sub(knee, hip_))
-    s_ = norm(V(0.05, -1, 0.12))
+    s_ = norm(V(0.05, -1, (k.hump + 0.05 - sit.up) / shin))
     toes, by_ = rad(68), V(-0.3, k.sit.y - 0.22, k.seat)
     hip_ = sub(knee, mulv(u, thigh)) -- the knee stays there whatever his hips do
   else -- the other leg out to the side and back, nearly straight
-    local way = k.quad and V(0.9, 0.05 + 0.05 * along, -0.25 + 0.04 * sway) or V(0.66, -0.34 + 0.06 * along - 0.4 * k.back, -0.62 + 0.05 * sway)
+    local way = k.quad and V(0.9, 0.05 + 0.05 * along, -0.25 + 0.04 * sway) or V(0.8, -0.26 + 0.06 * along - 0.4 * k.back, -0.46 + 0.05 * sway)
     way = norm(way)
     front = norm(sub(V(0.35, 0.9, 0.2), mulv(way, dot(V(0.35, 0.9, 0.2), way))))
     u, s_ = norm(add(way, mulv(front, 0.2))), norm(sub(way, mulv(front, 0.21)))
@@ -1900,6 +1955,7 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
     if moved[bone] then r.p = sub(r.p, moved[bone]) end
     follow(est, bone, r, dt)
   end
+  local necks = still.necks or {}
   -- What the game has him doing.
   local still = { p = ZERO, q = ONE }
   do
@@ -1943,7 +1999,29 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
         end
       end
     end
-    learn(HEAD, on_, see(HEAD))
+    if first then -- the bones of his neck, if they are there and lie between his chest and his head
+      drag.necks, drag.twins = {}, {}
+      if drag.free then
+        local function far(b) return len(sub(see(b).p, on_.p)) end
+        local list, head_far = {}, far(HEAD)
+        for _, b in ipairs(not drag.stiff and head_far < 0.45 and necks or {}) do
+          local f = far(b)
+          if f > 0.01 and f < head_far - 0.01 then list[#list + 1] = { b = b, far = f } end
+        end
+        table.sort(list, function(a, b) return a.far < b.far end)
+        for i, n in ipairs(list) do -- two in one spot are one bone with two names
+          if i > 1 and n.far - list[i - 1].far < 0.01 then drag.twins[n.b] = true else table.insert(drag.necks, n.b) end
+        end
+        for _, b in ipairs(drag.necks) do table.insert(drag.bones, b) end
+      end
+    end
+    for _, b in ipairs(drag.necks) do
+      local now = see(b)
+      learn(b, on_, now)
+      on_ = now
+    end
+    drag.seen_head = see(HEAD)
+    learn(HEAD, on_, drag.seen_head)
   end
   for _, a in ipairs(ARMS) do
     a.limb = { est[a.up], est[a.low], est[a.hand] }
@@ -2088,6 +2166,8 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
   if sit then
     local high = SEAT_HEIGHT[vh.model_key(bike)]
     drag.seat = high and high - stand.height or clamp(stand.sit.z - 0.39, 0.68 - stand.height, 0.98 - stand.height)
+    if free == "kneel" then drag.seat = stand.sit.z - 0.275 end -- the seat itself, right under him
+    drag.hump = SIT.BACK[vh.model_key(bike)] or 0.06
     local thigh = long_(est, LEGS[1].calf, LEGS[1].calf) / 2
     if first then -- how far up on the tank he goes: so that he sits as upright as his arms let him
       local at_y, at_z = sit.ahead, sit.up
@@ -2099,15 +2179,16 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
           local cost = ((y_ - sit.ahead) / 0.08) ^ 2 + ((z_ - sit.up) / 0.04) ^ 2 + (math.max(0, 62 - open) / 12) ^ 2
           if cost < best then best, at_y, at_z = cost, y_, z_ end
         end end
-      elseif free == "kneel" then -- as high as his thigh is long, a bit behind his knee
+      elseif free == "kneel" then -- sitting low on his heel, over the back of the seat, his knee up against the tank
         local hang_ = from(bike_, on(est[PELVIS], est[LEGS[1].thigh])).p.z - from(bike_, est[PELVIS]).p.z
-        at_z = clamp(drag.seat + 0.07 + thigh * 0.93 - hang_ - seat.z, 0.03, 0.4)
-        at_y = 0.1 - thigh * 0.36
+        local steep = math.asin(clamp((drag.hump + sit.over - sit.up) / thigh, 0.3, 0.95))
+        at_z = clamp(drag.seat + sit.up + thigh * sin(steep) - hang_ - seat.z, 0.03, 0.4)
+        at_y = sit.ahead - thigh * cos(steep)
       end
       drag.sat_y, drag.sat_z = at_y, at_z
     end
     local t_ = clock * 1.4
-    local most = SIT.reach(c, V(0, seat.y + drag.sat_y, seat.z + drag.sat_z), rad(sit.twist), rad(12), rad(sit.open[2]))
+    local most = SIT.reach(c, V(0, seat.y + drag.sat_y, seat.z + drag.sat_z), rad(sit.twist), rad(sit.least or 12), rad(sit.open[2]))
     next_ = { -drag.sat_y, sit.out or 0, math.min(clamp(sit.back - deg(tip), sit.open[1], sit.open[2]) + deg(back.v) * 0.5 + 1.2 * ON_FLAT.wave(t_, 7), deg(most)),
       s * deg(side.v) * 0.7 - 0.8 * ON_FLAT.wave(t_, 8), sit.twist + 1.5 * ON_FLAT.wave(t_, 9) }
   elseif free then -- upright whatever the bike does, as far as his seat lets him, and along with the left stick
@@ -2335,7 +2416,7 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
 
   if sit then
     local t_ = clock * 1.6
-    local k = { sit = seat, seat = drag.seat, bar = mulv(add(rest_[1].p, rest_[2].p), 0.5), quad = quad, side = side.v, back = back.v,
+    local k = { sit = seat, seat = drag.seat, hump = drag.hump, bar = mulv(add(rest_[1].p, rest_[2].p), 0.5), quad = quad, side = side.v, back = back.v,
       down = V(-dot(Z, bx), -dot(Z, by), -dot(Z, bz)), wave = function(n) return ON_FLAT.wave(t_, n) end }
     for i, l_ in ipairs(LEGS) do
       k.hip = from(bike_, on(g_hips, l_.limb[1])).p
@@ -2368,7 +2449,36 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
   end
 
   -- Eyes up the road, as far as his neck goes.
-  if stand.head then
+  if stand.head and free then
+    local L = FREE.LOOK
+    local round, high = FREE.look(level.y, dt)
+    round = round + look.v * (1 - math.abs(round) / rad(L.SIDE))
+    local back_ = math.atan(-dot(up_, Y), dot(up_, Z)) -- how far his back leans back: his chin stays off his chest
+    high = clamp(high, back_ - rad(L.DOWN), math.max(back_ + rad(L.UP), -rad(10)))
+    local to = qmul(qaxes(X, Y, Z), qmul(qmul(qexp(V(0, 0, round)), qexp(V(high, 0, 0))), stand.head))
+    local links = { table.unpack(drag.necks) }
+    links[#links + 1] = HEAD
+    local base = { p = g_chest.p, q = g_chest.q }
+    local plain = base
+    for _, b in ipairs(links) do plain = on(plain, est[b]) end
+    local turn_ = qmul(to, qback(plain.q)) -- shared out along his neck
+    plain = base
+    for i, b in ipairs(links) do
+      plain = on(plain, est[b])
+      local would = on(base, est[b])
+      local q = qunit(qmul(qpart(turn_, i / #links), plain.q))
+      mine[b] = qmul(qback(would.q), q)
+      base = { p = would.p, q = q }
+    end
+    -- If his head doesn't end up there, his neck isn't what it looks like: only the head turns then.
+    local off = drag.head_to and deg(len(qlog(qmul(qback(drag.seen_head.q), drag.head_to)))) or 0
+    drag.head_off = (drag.head_off or 0) + (off - (drag.head_off or 0)) * math.min(1, dt * 2)
+    if e >= 1 and #drag.necks > 0 and drag.head_off > 30 and not drag.stiff then
+      drag.stiff = true
+      vh.log(string.format("rider: his head is %.0f degrees off with his neck turning, next time only his head turns", drag.head_off))
+    end
+    drag.head_to = e >= 1 and base.q or nil
+  elseif stand.head then
     local straight = qmul(qaxes(X, Y, Z), qmul(qexp(V(0, 0, look.v)), stand.head))
     local neck = qlog(qmul(qback(on(g_chest, est[HEAD]).q), straight))
     local far = len(neck)
@@ -2380,7 +2490,7 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
 
   if free and e >= 1 and drag.seen and drag.seen_hold and clock > drag.log_at and drag.lines < 200 then
     drag.log_at, drag.lines = clock + 2, drag.lines + 1
-    vh.log("rider: " .. (sit and sit.name or "no-hander") .. string.format(", front up %.0f, hands %.0f and %.0f cm from where they should be, back off the tank %.0f, lean %.0f, hips off by %.1f cm (%s), root off by %.0f cm%s, %.1f ms",
+    vh.log("rider: " .. (sit and sit.name or "no-hander") .. string.format(", looking %.0f round and %.0f up, head off by %.0f, %d neck bones", deg(FREE.LOOK.yaw or 0), deg(FREE.LOOK.pitch or 0), drag.head_off or 0, #drag.necks) .. string.format(", front up %.0f, hands %.0f and %.0f cm from where they should be, back off the tank %.0f, lean %.0f, hips off by %.1f cm (%s), root off by %.0f cm%s, %.1f ms",
       deg(tip), len(sub(drag.seen.p, drag.aim2)) * 100, len(sub(drag.seen_hold.p, drag.aim or aim.p)) * 100, drag.fit[3], drag.fit[4],
       len(sub(see(PELVIS).p, drag.aim_hips or g_hips.p)) * 100, still.root and "held against the rocking" or is_still() and "held still" or "not held", drag.root_off * 100, drag.by_root and "" or " (not used)", vh.perf and vh.perf() or 0))
   end
@@ -2415,31 +2525,40 @@ function stand.presses(down, bike, tip, wheels, flying, busy, dt)
   stand.was = down
   stand.rest = math.max(0, (stand.rest or 0) - dt) -- just sat down: a tap too many doesn't count for this long
   stand.taps = stand.taps or 0
+  if stand.up then -- one click, as it ends: held, it looks behind
+    if hit then stand.click, stand.held = stand.rest <= 0, 0
+    elseif down then stand.held = (stand.held or 0) + dt
+    elseif stand.click then
+      stand.click = false
+      if stand.held < ON_FLAT.SHORT then
+        stand.up, stand.taps, stand.rest = false, 0, ON_FLAT.GAP
+        vh.log("rider: sitting down, still riding along")
+      end
+    end
+    return
+  end
   if stand.taps > 0 then
     stand.since = stand.since + dt
     if down and not hit then stand.held = stand.held + dt end
     if stand.held >= ON_FLAT.SHORT or stand.since > ON_FLAT.GAP then stand.taps = 0 end -- held, or too long ago
   end
+  if drag.on and drag.up == "chair" then stand.taps, stand.rest = 0, SIT.REST end -- that click ends the high chair
   stand.calm = (not wheels and not flying and math.abs(tip) > rad(ON_FLAT.CALM_TIP)) and 0 or (stand.calm or 0) + dt
-  if not stand.up and stand.calm < ON_FLAT.CALM then stand.taps = 0; return end
+  if stand.calm < ON_FLAT.CALM then stand.taps = 0; return end
   local key = vh.model_key(bike)
   if not hit or not STAND or stand.rest > 0 or math.min(clock, clock - mounted) <= ON_FLAT.SETTLE or BICYCLES[key] or NO_STAND[key] then return end
   stand.taps, stand.since, stand.held = stand.taps + 1, 0, 0
-  if stand.taps < (stand.up and ON_FLAT.SIT or ON_FLAT.STAND) then return end
-  if not stand.up and not (math.abs(tip) < rad(ON_FLAT.LEVEL) and wheels and not flying) then -- over a bump: the next one will do
+  if stand.taps < ON_FLAT.STAND then return end
+  if not (math.abs(tip) < rad(ON_FLAT.LEVEL) and wheels and not flying) then -- over a bump: the next one will do
     stand.taps = ON_FLAT.STAND - 1
     return
   end
   stand.taps = 0
-  if stand.up then
-    stand.up, stand.rest = false, ON_FLAT.GAP
-    vh.log("rider: sitting down, still riding along")
-    return
-  end
   spines = spines or find_spine(vh.native("PLAYER::PLAYER_PED_ID"))
   local why = (not legs_ok or stand.broken) and "he can't be moved" or (stand.flat_fails or 0) >= 3 and "it went wrong three times"
     or busy and "still busy with the last trick" or not (shape and stand.hips and stand.head and stand.sit and stand.height) and "not seen riding for long enough yet" or #spines == 0 and "no spine"
   if why then vh.log("rider: he doesn't stand up on two wheels: " .. why); return end
+  stand.click, stand.rest = false, ON_FLAT.EXTRA
   stand.up, stand.flat, stand.tipped, stand.flat_tries, stand.speeds, stand.over = true, true, 0, 0, nil, 0
   vh.log("rider: standing up, riding along" .. ((map or stand.flat_map) and "" or ", which way he moves is measured first"))
 end
@@ -2605,15 +2724,28 @@ part.on_frame(function()
   -- Standing up while just riding along. Until he sits again nothing else is done with him.
   do
     local pad = vh.pad() or { lx = 0, ly = 0 }
+    if (pad.rx or 0) ^ 2 + (pad.ry or 0) ^ 2 < 0.35 ^ 2 then drag.ready = true end -- the stick was let go: the next push counts
     stand.presses(pad.rs and true or false, bike, tip, flat, flying, not stand.flat and (up or weight > 0 or rider ~= nil), dt)
     if stand.flat then
+      drag.wait = nil
       stand.along(ped, bike, bike_axes, { x = right, y = ahead, z = V(0, 0, 1) }, tip, lean, pad, flat, flying, dt)
       return
     end
   end
-  weight = clamp(weight + (up and 3 or -4) * dt, 0, 1)
+  drag.tank = SIT.TANK[vh.model_key(bike)]
+  drag.near = up and SIT.AFTER or math.max(0, drag.near - dt)
+  drag.lifted = up and tip > 0
+  -- The high chair is his whatever the bike does, until he is back from it.
+  local chair = drag.on and drag.up == "chair" or drag.e > 0 and drag.free == "chair"
+  weight = clamp(weight + ((up or chair) and 3 or -4) * dt, 0, 1)
   if weight <= 0 and (stand.e <= 0 or flying) then
+    local waited = drag.wait
     if rider then let_go() end
+    if drag.near > 0 then -- just down again: only the high chair can start
+      drag.wait = waited
+      drag_buttons(vh.pad() or {}, tip, false, dt)
+      if drag.on then vh.log("rider: high chair on") end
+    end
     -- Riding normally: note his pose now and then, once nothing of ours is left on him.
     local settled = clock - mounted > 1.5 -- before that he is still getting on
     if quiet > 8 and flat and math.abs(tip) < rad(8) and (settled or not known[known_for]) then
@@ -2668,7 +2800,7 @@ part.on_frame(function()
     end
   end
   local was_dragging, was_two, was_up = drag.on, drag.two, drag.up
-  drag_buttons(pad, tip, up and tip > 0, dt)
+  drag_buttons(pad, tip, drag.lifted, dt)
   -- From one trick into the other his hands go by the bars first, and the bars are straight again before he goes on.
   drag.rest = drag.e <= 0 and drag.free ~= drag.up and (drag.rest or 0) + dt or 0
   if drag.e <= 0 and (weight < 0.5 or drag.quiet or drag.rest > 0.2 and drag.lock == 0) then drag.free = drag.up end
@@ -2842,7 +2974,9 @@ part.on_frame(function()
     -- Held while he does it. On his way back the game takes him over again bit by bit.
     hold_still((drag.want or stand.on) and 1 or smooth(e_))
     for _, b_ in ipairs(STILL_TOO) do out[b_] = out[b_] or ONE end
-    for _, b_ in ipairs(still.necks or {}) do out[b_] = out[b_] or ONE end -- so that his clothes go with these too
+    for _, b_ in ipairs(still.necks or {}) do -- so that his clothes go with these too
+      if not (drag.e > 0 and drag.twins[b_]) then out[b_] = out[b_] or ONE end
+    end
   else
     hold_still(0)
   end

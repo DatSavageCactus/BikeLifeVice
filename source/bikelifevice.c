@@ -1,4 +1,4 @@
-// BikeLifeVice 1.4.0-test60 by DatSavageCactus: the plugin (GTA VI 1.0.2.1, ViceHook 0.28.1 or newer)
+// BikeLifeVice 1.4.0-test61 by DatSavageCactus: the plugin (GTA VI 1.0.2.1, ViceHook 0.28.1 or newer)
 // Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 //
 // One plugin with everything of the mod that needs one. Each part is in its own file and still writes to ViceHook.log
@@ -32,7 +32,7 @@ __declspec(dllexport) void ViceHookOnLoad(void) {
   on = 1; // the same order as when they were plugins of their own
   cloth_load(); fast_load(); still_load(); tidy_load(); sound_load(); spin_load();
   hello = subscribe(self, "bikelifevice.hello", on_hello, NULL);
-  say("BikeLifeVice 1.4.0-test60: all parts loaded");
+  say("BikeLifeVice 1.4.0-test61: all parts loaded");
 }
 BOOL WINAPI DllMain(HINSTANCE m, DWORD why, LPVOID r) {
   if (why == DLL_PROCESS_ATTACH) { self = m; DisableThreadLibraryCalls(m); }
