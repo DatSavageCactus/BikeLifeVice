@@ -1,4 +1,4 @@
--- BikeLifeVice 1.4.0-test62 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
+-- BikeLifeVice 1.4.0-test63 by DatSavageCactus: the bike (VISE, GTA VI 1.0.2.1, offline story mode)
 -- Copyright (c) 2026 DatSavageCactus. MIT License, see LICENSE.
 -- Slow wheelies you balance yourself, plus stoppies, on chosen bikes only.
 --
@@ -61,6 +61,7 @@ type Style = {
     hop: number?, -- how high it hops unless the menu says otherwise, cm
     no_hop: boolean?, -- too heavy to hop: B is the game's
     heavy: number?, -- how much harder than others its front is to get up, below the balance point. It takes its time, too
+    heavy_up: number?, -- how much slower it tips and answers once it is up, 0 to 1
     no_stand: boolean?, -- he doesn't stand on the seat of this one
     tank: boolean?, -- a sport bike, with a tank to sit on: the high chair. The same bikes in rider.lua: SIT.TANK
 }
@@ -81,7 +82,7 @@ local STYLES: { [string]: Style } = {
     boomazoom = { label = "Boomazoom", balance = 44, max = 52, over = 63, lift = 40, assist = 6, stoppie = 0, basic = true },
     -- Guesses, to be tuned in the game: where it balances with the rider on it, and where the rack behind the seat gets to the road.
     quad = { label = "Quad", balance = 52, max = 76, over = 88, tail = 74, lift = 75, assist = 6, stoppie = 35, quad = true, hop = 6 },
-    big_quad = { label = "Quad", balance = 52, max = 76, over = 88, tail = 74, lift = 34, assist = 6, stoppie = 35, quad = true, no_hop = true, heavy = 0.5 },
+    big_quad = { label = "Quad", balance = 52, max = 76, over = 88, tail = 74, lift = 34, assist = 6, stoppie = 35, quad = true, no_hop = true, heavy = 0.5, heavy_up = 0.5 },
     cruiser = { label = "Cruiser", balance = 36, max = 54, over = 65, lift = 65, assist = 6, stoppie = 35, pedals = true },
 }
 
@@ -165,7 +166,7 @@ local wheel = { y = -0.66, z = -0.22 } -- the back axle, from the bike's middle:
 -- the back one's. side: how far the road tilts sideways. turn: how sharp it turns at speed, m/s of turning (guess). hop_turn: in the air.
 -- usual, most: its stoppie angles, degrees (guesses: the front rack gets to the road early).
 local four = { on = false, y = 0.75, z = -0.22, high = nil :: number?, sat = nil :: number?, up = nil :: number?, bones = nil :: { number }?, side = 0.0, half = 0.0,
-    asked = 0.0, thrown = 0.0, seen = 0.0, told = false, stuck = false, turn = 7, usual = 38, most = 50 }
+    asked = 0.0, weigh = 0.0, thrown = 0.0, seen = 0.0, told = false, stuck = false, turn = 7, usual = 38, most = 50 }
 local wheel_high, wheel_sat: number? = nil, nil -- how high the axle is now, and with the wheel on the road
 local wheel_up: number? = nil -- how far the wheel is off the road, metres. nil = can't tell
 local wheel_ahead = 0.0 -- how far the bike's middle is ahead of the axle, along the road
@@ -1652,6 +1653,7 @@ local function ride(raw_dt: number)
         end
         mode = if wheelie then "wheelie" else "stoppie"
         target = pitch
+        four.weigh = 0
         target_rate = clamp(rate_p, -2, 2)
         stoppie_age, stoppie_top, prop = 0.0, 0.0, 0.0
         hold_speed = math.max(speed, CRAWL)
@@ -1767,7 +1769,19 @@ local function ride(raw_dt: number)
             if style.heavy then
                 fall -= style.heavy * clamp((balance * 0.85 - pitch) / math.rad(20), 0, 1) * (1 - help)
             end
-            target_rate += (fall + you - (2 + 2.5 * HELP + 3 * help) * target_rate) * dt
+            -- Once it is up a heavy one is slow in everything: to tip either way, and to answer the gas and the brake. All of it is
+            -- slowed alike, so the balance point stays where it is. Getting the front up is not: that is slow enough by itself.
+            local react, slows = 1.0, 1.0
+            if style.heavy then
+                if pitch > balance * 0.85 then
+                    four.weigh = math.min(1, four.weigh + 2.5 * dt)
+                elseif lean > 0.3 and gas > 0.4 and pitch < balance * 0.7 then
+                    four.weigh = math.max(0, four.weigh - 2.5 * dt) -- pulling it up again from low down
+                end
+                react = 1 - style.heavy_up * four.weigh * (1 - 0.4 * drop)
+                slows = 1 - 0.4 * style.heavy_up * four.weigh
+            end
+            target_rate += ((fall + you) * react - (2 + 2.5 * HELP + 3 * help) * slows * target_rate) * dt
             if dragging and target_rate > 0 then
                 target_rate *= 1 - (if style.scrape then 9 else 5) * dt -- the scraping tail slows the tip: your chance to save it
             end
@@ -2514,4 +2528,4 @@ vise.on_unload(function(reason: string)
     end
 end)
 
-vise.log("BikeLifeTricks: BikeLifeVice 1.4.0-test62 ready")
+vise.log("BikeLifeTricks: BikeLifeVice 1.4.0-test63 ready")

@@ -49,7 +49,7 @@ local SIT = {
     from = { 0.08, 0.3 }, over = 0.13, wide = 24, toes = 35 }, -- on the tank, his legs over the bars. over: that far over the grips
   side = { name = "side saddle", ahead = 0.05, up = 0.01, out = 0.05, back = 97, open = { 30, 88 }, turn = 66, twist = 20, share = 0.4,
     from = { 0, 0.16 }, toes = 28 }, -- both legs on the left. turn: his hips, twist: his shoulders
-  kneel = { name = "knee knocker", knee = 0.065, back = 80, open = { 16, 80 }, over = 26, turn = 8, twist = 0, share = 0.85,
+  kneel = { name = "knee knocker", knee = 0.055, back = 80, open = { 16, 80 }, over = 26, turn = 8, twist = 0, share = 0.85,
     from = { 0.05, 0 }, toes = 66 }, -- his left knee on the seat with his foot back over the tail, his right foot on its peg. knee: how thick
     -- his knee is, over: how far his hips are behind being right over it, seen from the road, degrees
 }
@@ -62,7 +62,8 @@ SIT.TANK = {
   [0x074C429DDE950BC5] = true, -- sfb1000
 }
 -- How high the seat and the tail are along the bike's middle, metres from there, from the bikes' own models: every 10 cm from 85 cm
--- behind it to 25 cm ahead. The others: as far under his hips as on the Double-T, a little higher at the back.
+-- behind it to 25 cm ahead. The others are measured by install.sh, which writes seats.lua next to this file. Without that: as
+-- far under his hips as on the Double-T.
 SIT.TOP = {
   [0xBBE573F0B7DA49A8] = { 0.40, 0.39, 0.39, 0.35, 0.32, 0.30, 0.28, 0.39, 0.43, 0.46, 0.48, 0.46 }, -- double
   [0x303FCE14BF767611] = { 0.45, 0.50, 0.51, 0.49, 0.38, 0.33, 0.31, 0.31, 0.40, 0.43, 0.45, 0.44 }, -- alvinov1
@@ -71,6 +72,12 @@ SIT.TOP = {
   [0x074C429DDE950BC5] = { 0.46, 0.47, 0.47, 0.40, 0.34, 0.29, 0.28, 0.33, 0.40, 0.44, 0.44, 0.42 }, -- sfb1000
   [0x0664E3ECEF2012C2] = { 0.20, 0.25, 0.26, 0.28, 0.27, 0.22, 0.20, 0.19, 0.21, 0.27, 0.35, 0.38 }, -- cliffhanger
 }
+do
+  local fine, seats = pcall(require, "seats")
+  for key, t in pairs(fine and type(seats) == "table" and seats or {}) do
+    if not SIT.TOP[key] and type(t) == "table" and #t == 12 then SIT.TOP[key] = t end
+  end
+end
 SIT.UNDER = 0.21 -- the seat is this far under his hips when he sits, metres. Seen in the game on the Double-T
 local BARS = 1.0        -- how far the bars are turned towards him while he drags. 0 = not at all, 1 = as far as they go
 local PALM = 0          -- moves his hand while it drags, metres. Higher (0.03) if it sinks into the road, lower (-0.03) if it floats
@@ -238,14 +245,16 @@ local function place(ped, bone, off)
   return vh.native("PED::GET_PED_BONE_COORDS", ped, bone, off or ZERO)
 end
 -- Where a bone is and which way its own axes point, in the world.
+-- The third way follows from the other two, which saves the game a question. The first time each bone is asked, to be sure of that.
+local square = {}
+local AHEAD, ASIDE, ALONG = V(0.3, 0, 0), V(0, 0.3, 0), V(0, 0, 0.3)
 local function frame(ped, bone)
   local p = place(ped, bone)
-  return {
-    p = p,
-    x = norm(sub(place(ped, bone, V(0.3, 0, 0)), p)),
-    y = norm(sub(place(ped, bone, V(0, 0.3, 0)), p)),
-    z = norm(sub(place(ped, bone, V(0, 0, 0.3)), p)),
-  }
+  local x, y = norm(sub(place(ped, bone, AHEAD), p)), norm(sub(place(ped, bone, ASIDE), p))
+  if square[bone] then return { p = p, x = x, y = y, z = norm(cross(x, y)) } end
+  local z = norm(sub(place(ped, bone, ALONG), p))
+  if square[bone] == nil then square[bone] = dot(z, cross(x, y)) > 0.999 end
+  return { p = p, x = x, y = y, z = z }
 end
 local function into(f, v) return V(dot(v, f.x), dot(v, f.y), dot(v, f.z)) end
 local PELVIS = tag("SKEL_PELVIS")
@@ -1909,7 +1918,7 @@ end
 -- How high the seat or the tail is, y ahead of the bike's middle. sit: where his hips are when he sits.
 function SIT.top(key, sit, y)
   local t = SIT.TOP[key]
-  if not t then return sit.z - SIT.UNDER + 0.06 * clamp((sit.y - 0.1 - y) / 0.2, 0, 1) + 0.12 * clamp((y - sit.y - 0.2) / 0.15, 0, 1) end
+  if not t then return sit.z - SIT.UNDER - 0.02 + 0.12 * clamp((y - sit.y - 0.2) / 0.15, 0, 1) end
   local at_ = clamp((y + 0.85) / 0.1, 0, #t - 1.001)
   local i = math.floor(at_)
   return t[i + 1] + (t[i + 2] - t[i + 1]) * (at_ - i)
@@ -1959,7 +1968,7 @@ function SIT.knee_spot(c, k)
   local slope = -0.3 -- his shin lies on the seat and the tail, on the highest spot of them
   for i = 2, 8 do
     local back_ = k.shin * i / 8
-    slope = math.max(slope, (SIT.top(k.key, k.sit, spot.y - back_) + 0.05 - spot.z) / back_)
+    slope = math.max(slope, (SIT.top(k.key, k.sit, spot.y - back_) + 0.045 - spot.z) / back_)
   end
   return spot, norm(V(-0.1, -1, slope))
 end
@@ -2241,7 +2250,11 @@ local function hang(ped, bike, out, move, level, bike_axes, frames, tip, dt)
       local at_ = from(bike_, est[PELVIS]).p
       local function side_(i) return drag.sides and drag.sides[i] or sub(from(bike_, on(est[PELVIS], est[LEGS[i].thigh])).p, at_) end
       spot = { key = vh.model_key(bike), sit = seat, side = { side_(1), side_(2) }, peg = from(bike_, LEGS[2].peg).p, thigh = len(LEGS[1].limb[2].p), shin = len(LEGS[1].limb[3].p), leg = c.leg }
-      if first then drag.knee, drag.shin = SIT.knee_spot(c, spot) end
+      if first then
+        drag.knee, drag.shin = SIT.knee_spot(c, spot)
+        vh.log(string.format("rider: knee knocker, the seat is %s: %.2f up at his knee, which goes %.2f ahead and %.2f up. He sits %.2f ahead and %.2f up",
+          SIT.TOP[spot.key] and "measured" or "a guess", SIT.top(spot.key, seat, drag.knee.y), drag.knee.y, drag.knee.z, seat.y, seat.z))
+      end
       local y_, z_, open_ = SIT.kneel_at(c, spot, drag.knee, tip)
       drag.sat_y, drag.sat_z, drag.open = y_ - seat.y, z_ - seat.z, open_
     end
@@ -2701,6 +2714,7 @@ end
 
 ---------------------------------------------------------------- every frame
 local watch_at, arms_at = -99, -99
+local slow_told = {}
 part.on_frame(function()
   local t = vh.game_time() / 1000
   local dt = t - clock_was
@@ -2743,6 +2757,19 @@ part.on_frame(function()
     return
   end
 
+  -- For the log: which trick is on when this takes over 5 ms a frame, once for each and again when it got a good deal worse.
+  if rider and vh.perf then
+    local ms = vh.perf()
+    if ms > 5 then
+      local sit = SIT[drag.free]
+      local what = drag.e > 0 and (sit and sit.name or drag.free and "no-hander" or drag.two_e > 0 and "two hand drag" or "hand drag") or stand.e > 0 and "standing" or "plain wheelie or stoppie"
+      if ms > (slow_told[what] or 0) * 1.3 then
+        slow_told[what] = ms
+        vh.log(string.format("rider: over 5 ms: %s, %.1f ms a frame on average, front up %.0f", what, ms, deg(drag.tip or 0)))
+      end
+    end
+  end
+
   -- Never drag the game down: if this gets slow, leave him alone for a while.
   if resting > 0 then resting = resting - dt; return end
   if rider and vh.perf then
@@ -2760,6 +2787,7 @@ part.on_frame(function()
   local cy, sy, cp, sp, cr, sr = cos(r.z), sin(r.z), cos(r.x), sin(r.x), cos(r.y), sin(r.y)
   local rx, ry, rz = cy * cr - sy * sp * sr, sy * cr + cy * sp * sr, -cp * sr
   local tip, lean, head = math.atan(sp, cp * cr), math.asin(clamp(-rz, -1, 1)), math.atan(ry, rx)
+  drag.tip = tip
   local right, ahead = V(cos(head), sin(head), 0), V(-sin(head), cos(head), 0)
   local bike_y = V(-sy * cp, cy * cp, sp)
   local bike_axes = { x = V(rx, ry, rz), y = bike_y, z = cross(V(rx, ry, rz), bike_y) }
